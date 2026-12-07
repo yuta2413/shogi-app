@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>個人用 将棋・棋譜並べ＆詰将棋アプリ</title>
+  <title>個人用 棋譜並べ&amp;詰将棋</title>
   <style>
     * {
       box-sizing: border-box;
@@ -305,6 +305,20 @@
     .tsume-sub-nav button {
       flex: 1;
       padding: 8px 10px;
+    }
+    .answer-toggle-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: #faf8f4;
+      border: 1px dashed #b59d79;
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 0.84rem;
+    }
+    .answer-toggle-bar .spoiler-hint {
+      color: #6b5b47;
     }
     select, input[type="text"] {
       padding: 8px 10px;
@@ -750,7 +764,7 @@
 </head>
 <body>
   <header>
-    <h1>将棋 棋譜並べ＆詰将棋アプリ</h1>
+    <h1>将棋 棋譜並べ&amp;詰将棋</h1>
     <div class="mode-tabs">
       <button id="tab-kifu" class="mode-tab active">棋譜並べモード</button>
       <button id="tab-tsume" class="mode-tab">詰将棋モード</button>
@@ -816,6 +830,12 @@
       <div class="tsume-sub-nav hidden" id="tsume-sub-nav">
         <button id="btn-prev-problem">◀ 前の問題</button>
         <button id="btn-next-problem">次の問題 ▶</button>
+      </div>
+
+      <!-- 詰将棋モード用：答え（手順・符号）表示切替 -->
+      <div class="answer-toggle-bar hidden" id="answer-toggle-bar">
+        <span class="spoiler-hint" id="answer-status-hint">答えは非表示です</span>
+        <button id="btn-toggle-tsume-answer">👁 答え（手順・符号）を表示</button>
       </div>
 
       <div class="kifu-list" id="kifu-list"></div>
@@ -1362,6 +1382,7 @@
     let currentBookId = tsumeBooks[0].id;
     let currentProblemId = (tsumeBooks[0].problems[0] && tsumeBooks[0].problems[0].id) || null;
     let tsumeStates = [{ board: createEmptyBoard(), hands: { sente: [], gote: [] }, lastTo: null, moveText: "問題図（開始局面）" }];
+    let isTsumeAnswerRevealed = false;
 
     let currentStep = 0;
     let timerId = null;
@@ -1385,6 +1406,9 @@
     const navButtonsEl = document.getElementById("nav-buttons");
     const autoPlayBoxEl = document.getElementById("auto-play-box");
     const tsumeSubNavEl = document.getElementById("tsume-sub-nav");
+    const answerToggleBarEl = document.getElementById("answer-toggle-bar");
+    const answerStatusHintEl = document.getElementById("answer-status-hint");
+    const btnToggleTsumeAnswer = document.getElementById("btn-toggle-tsume-answer");
 
     const boardTopBarEl = document.getElementById("board-top-bar");
     const btnFlipBoard = document.getElementById("btn-flip-board");
@@ -1437,6 +1461,32 @@
     const tsumeInfoMsgEl = document.getElementById("tsume-info-msg");
     const tsumeErrorMsgEl = document.getElementById("tsume-error-msg");
     const jsonFileInput = document.getElementById("json-file-input");
+
+    function shouldShowTsumeAnswer() {
+      if (mode !== "tsume") return true;
+      if (isEditing) return true;
+      return isTsumeAnswerRevealed;
+    }
+
+    function updateTsumeAnswerVisibilityUI() {
+      if (mode !== "tsume") {
+        answerToggleBarEl.classList.add("hidden");
+        kifuListEl.classList.remove("hidden");
+        return;
+      }
+
+      answerToggleBarEl.classList.remove("hidden");
+      const showAnswer = shouldShowTsumeAnswer();
+      if (showAnswer) {
+        kifuListEl.classList.remove("hidden");
+        answerStatusHintEl.textContent = isEditing ? "編集中：手順を表示中" : "答えを表示中";
+        btnToggleTsumeAnswer.textContent = "🙈 答え（手順・符号）を隠す";
+      } else {
+        kifuListEl.classList.add("hidden");
+        answerStatusHintEl.textContent = "答えは非表示です";
+        btnToggleTsumeAnswer.textContent = "👁 答え（手順・符号）を表示";
+      }
+    }
 
     function updateSelectedKifuCountLabel() {
       const validSelected = savedKifus.filter(k => selectedKifuIds.has(k.id)).length;
@@ -1558,9 +1608,17 @@
       const states = getActiveStates();
       const stepIdx = (mode === "tsume" && isEditing && isRecordingMoves) ? states.length - 1 : currentStep;
       const currentSt = states[stepIdx] || states[0];
+      const showAnswer = shouldShowTsumeAnswer();
 
-      counterEl.textContent = `${stepIdx} 手目 / 全 ${Math.max(0, states.length - 1)} 手`;
-      moveTextEl.textContent = currentSt ? currentSt.moveText : "開始局面";
+      updateTsumeAnswerVisibilityUI();
+
+      if (showAnswer) {
+        counterEl.textContent = `${stepIdx} 手目 / 全 ${Math.max(0, states.length - 1)} 手`;
+        moveTextEl.textContent = currentSt ? currentSt.moveText : "開始局面";
+      } else {
+        counterEl.textContent = `${stepIdx} 手目`;
+        moveTextEl.textContent = stepIdx === 0 ? "問題図（開始局面）" : "（答え非表示）";
+      }
 
       renderMoveList(states, stepIdx);
     }
@@ -1916,7 +1974,7 @@
           const opt = document.createElement("option");
           opt.value = p.id;
           const mark = p.solved ? "✅" : "⬜";
-          opt.textContent = `${mark} ${idx + 1}. ${p.title || "無題の問題"} (${(p.moves || []).length}手)`;
+          opt.textContent = `${mark} ${idx + 1}. ${p.title || "無題の問題"}`;
           if (p.id === currentProblemId) opt.selected = true;
           problemSelect.appendChild(opt);
         });
@@ -1976,6 +2034,7 @@
       isEditing = false;
       isRecordingMoves = false;
       activeSelection = null;
+      isTsumeAnswerRevealed = false;
       tsumeEditor.classList.add("hidden");
       currentBookId = bookId;
       const book = getCurrentBook();
@@ -1990,6 +2049,7 @@
       isEditing = false;
       isRecordingMoves = false;
       activeSelection = null;
+      isTsumeAnswerRevealed = false;
       tsumeEditor.classList.add("hidden");
       currentProblemId = probId;
       currentStep = 0;
@@ -2106,14 +2166,23 @@
         navButtonsEl.classList.remove("tsume-four");
         autoPlayBoxEl.classList.remove("hidden");
         tsumeSubNavEl.classList.add("hidden");
+        answerToggleBarEl.classList.add("hidden");
+        kifuListEl.classList.remove("hidden");
       } else {
         boardTopBarEl.classList.add("hidden");
         btnPlay.classList.add("hidden");
         navButtonsEl.classList.add("tsume-four");
         autoPlayBoxEl.classList.add("hidden");
         tsumeSubNavEl.classList.remove("hidden");
+        updateTsumeAnswerVisibilityUI();
       }
     }
+
+    btnToggleTsumeAnswer.addEventListener("click", () => {
+      if (mode !== "tsume") return;
+      isTsumeAnswerRevealed = !isTsumeAnswerRevealed;
+      render();
+    });
 
     btnFlipBoard.addEventListener("click", () => {
       if (mode !== "kifu") return;
@@ -2146,6 +2215,7 @@
       if (mode === "tsume") return;
       stopAutoPlay();
       mode = "tsume";
+      isTsumeAnswerRevealed = false;
       tabTsume.classList.add("active");
       tabKifu.classList.remove("active");
       tsumePanel.classList.remove("hidden");
