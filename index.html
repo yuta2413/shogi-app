@@ -1,0 +1,2678 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>個人用 将棋・棋譜並べ＆詰将棋アプリ</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+      background-color: #f4f1ea;
+      color: #2c241b;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-anchor: none;
+    }
+    header {
+      width: 100%;
+      max-width: 980px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-size: 1.2rem;
+    }
+    .mode-tabs {
+      display: flex;
+      gap: 8px;
+    }
+    .mode-tab {
+      padding: 8px 14px;
+      font-size: 0.92rem;
+      font-weight: bold;
+      border: 1px solid #8c6239;
+      border-radius: 8px;
+      background: #efe6d5;
+      color: #2c241b;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .mode-tab.active {
+      background: #3b6e8c;
+      color: #fff;
+      border-color: #2c546b;
+    }
+
+    .app-container {
+      width: 100%;
+      max-width: 980px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    /* 盤面エリア */
+    .board-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      max-width: 420px;
+    }
+    .board-top-bar {
+      width: 100%;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+    }
+    .flip-btn {
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      background: #efe6d5;
+      border: 1px solid #8c6239;
+      border-radius: 6px;
+      font-weight: bold;
+      color: #2c241b;
+    }
+    .flip-btn.flipped {
+      background: #3b6e8c;
+      color: #fff;
+      border-color: #2c546b;
+    }
+    .hand-box {
+      width: 100%;
+      min-height: 36px;
+      background: #e6dcc8;
+      border: 1px solid #b59d79;
+      border-radius: 6px;
+      padding: 5px 10px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.88rem;
+    }
+    .hand-label {
+      font-weight: bold;
+      margin-right: 4px;
+    }
+    .hand-piece {
+      background: #f9e4b7;
+      border: 1px solid #8c6239;
+      border-radius: 4px;
+      padding: 2px 7px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .hand-piece.selected {
+      outline: 2px solid #2b7de9;
+      background: #fff2cc;
+    }
+
+    .board-wrapper {
+      position: relative;
+      padding: 18px 18px 6px 6px;
+      background: #d8a359;
+      border: 2px solid #6e471b;
+      border-radius: 4px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    .col-labels {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      position: absolute;
+      top: 2px;
+      left: 6px;
+      right: 18px;
+      text-align: center;
+      font-size: 0.7rem;
+      font-weight: bold;
+    }
+    .row-labels {
+      display: grid;
+      grid-template-rows: repeat(9, 1fr);
+      position: absolute;
+      top: 18px;
+      bottom: 6px;
+      right: 3px;
+      align-items: center;
+      font-size: 0.7rem;
+      font-weight: bold;
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(9, clamp(32px, 9.2vw, 42px));
+      grid-template-rows: repeat(9, clamp(34px, 9.6vw, 46px));
+      border: 1.5px solid #4a2e10;
+      background: #eab86b;
+    }
+    .cell {
+      border: 1px solid #6e471b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      cursor: pointer;
+      position: relative;
+      padding: 2px;
+    }
+    .cell.last-move {
+      background-color: rgba(255, 235, 100, 0.72);
+    }
+    .cell.selected-cell {
+      background-color: rgba(59, 130, 246, 0.35);
+      box-shadow: inset 0 0 0 2px #2563eb;
+    }
+
+    /* 駒シルエット（SVG五角形＋文字） */
+    .shogi-piece {
+      width: 86%;
+      height: 88%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .shogi-piece svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+    .shogi-piece.piece-gote {
+      transform: rotate(180deg);
+    }
+    .piece-shape {
+      fill: #f9dfa3;
+      stroke: #5a3814;
+      stroke-width: 2.2;
+      stroke-linejoin: round;
+    }
+    .piece-kanji {
+      font-size: 23px;
+      font-weight: 800;
+      fill: #241a10;
+      text-anchor: middle;
+      dominant-baseline: central;
+    }
+    .piece-promoted .piece-kanji {
+      fill: #b81d13;
+    }
+
+    /* 操作パネル */
+    .control-section {
+      flex: 1;
+      width: 100%;
+      min-width: 280px;
+      max-width: 520px;
+      background: #ffffff;
+      border: 1px solid #d6cec0;
+      border-radius: 8px;
+      padding: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-anchor: none;
+    }
+    .hidden {
+      display: none !important;
+    }
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-weight: bold;
+      font-size: 0.92rem;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #eee;
+    }
+    .nav-buttons {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    .nav-buttons.tsume-four {
+      grid-template-columns: repeat(4, 1fr);
+    }
+    button {
+      padding: 8px 6px;
+      font-size: 0.84rem;
+      font-weight: bold;
+      border: 1px solid #b59d79;
+      border-radius: 6px;
+      background: #f9f6f0;
+      color: #2c241b;
+      cursor: pointer;
+      touch-action: manipulation;
+      white-space: nowrap;
+    }
+    button:active {
+      background: #e6dcc8;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    button.primary {
+      background: #3b6e8c;
+      color: #fff;
+      border-color: #2c546b;
+    }
+    button.primary.playing {
+      background: #c94a38;
+      border-color: #9e3526;
+    }
+    button.accent {
+      background: #2f7d5b;
+      color: #fff;
+      border-color: #235e44;
+    }
+    button.danger {
+      background: #fff3f2;
+      color: #b81d13;
+      border-color: #e3a7a2;
+    }
+    .auto-play-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #f7f5f0;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+    }
+    .tsume-sub-nav {
+      display: flex;
+      gap: 8px;
+    }
+    .tsume-sub-nav button {
+      flex: 1;
+      padding: 8px 10px;
+    }
+    select, input[type="text"] {
+      padding: 8px 10px;
+      font-size: 0.9rem;
+      border-radius: 5px;
+      border: 1px solid #b59d79;
+      max-width: 100%;
+    }
+    .kifu-list {
+      height: 104px;
+      overflow-y: auto;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      padding: 6px;
+      background: #fafafa;
+      font-size: 0.86rem;
+      overflow-anchor: none;
+    }
+    .kifu-item {
+      padding: 5px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .kifu-item:hover {
+      background: #eee;
+    }
+    .kifu-item.active {
+      background: #d9eaf5;
+      font-weight: bold;
+    }
+
+    /* 棋譜入力・カウンター・メモ */
+    .kif-input-area {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border-top: 1px solid #eee;
+      padding-top: 12px;
+    }
+    .study-tracker-box {
+      background: #f6f9fb;
+      border: 1px solid #cfe0eb;
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tracker-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .count-badge {
+      font-weight: bold;
+      font-size: 0.94rem;
+      color: #1f4e68;
+    }
+    .count-btns {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .count-btns button {
+      padding: 6px 10px;
+      font-size: 0.84rem;
+    }
+    .save-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      background: #f9f7f2;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #e5dec9;
+    }
+    .save-bar input[type="text"] {
+      flex: 1 1 100%;
+    }
+    .save-bar button {
+      flex: 1;
+    }
+    .file-upload-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: #f0f5f8;
+      border: 1px dashed #3b6e8c;
+      border-radius: 6px;
+      padding: 10px;
+    }
+    .file-upload-box input[type="file"] {
+      width: 100%;
+      font-size: 0.85rem;
+    }
+    .file-name-label {
+      font-size: 0.8rem;
+      color: #555;
+    }
+    textarea {
+      width: 100%;
+      height: 68px;
+      padding: 8px;
+      font-size: 0.85rem;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      resize: vertical;
+      font-family: monospace;
+    }
+    .input-buttons {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .input-buttons button {
+      flex: 1;
+      min-width: 110px;
+    }
+    .error-msg {
+      color: #c94a38;
+      font-size: 0.84rem;
+      min-height: 1.2em;
+    }
+    .info-msg {
+      color: #235e44;
+      font-size: 0.84rem;
+      min-height: 1.2em;
+    }
+
+    /* 詰将棋エリア（contents指定によりエディタのみ最上部へ移動可能） */
+    #tsume-panel {
+      display: contents;
+    }
+    .selector-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: #faf8f4;
+      border: 1px solid #e6dfd1;
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .selector-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .selector-label {
+      font-size: 0.84rem;
+      font-weight: bold;
+      min-width: 64px;
+    }
+    .selector-row select {
+      flex: 1 1 140px;
+    }
+    .order-btns {
+      display: inline-flex;
+      gap: 4px;
+    }
+    .order-btns button {
+      padding: 7px 8px;
+      font-size: 0.82rem;
+    }
+
+    /* 詰将棋：ステータス＆復習メモカード */
+    .review-card {
+      background: #fcfaf5;
+      border: 1px solid #e0d6c3;
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .review-status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .status-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: bold;
+    }
+    .status-pill.solved {
+      background: #dcfce7;
+      color: #166534;
+      border: 1px solid #86efac;
+    }
+    .status-pill.unsolved {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+    }
+    .memo-edit-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .memo-edit-row input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.88rem;
+    }
+
+    /* エディタ（表示時は操作パネルの最上部へ配置） */
+    .editor-panel {
+      order: -1;
+      background: #f7f9fc;
+      border: 1.5px solid #3b6e8c;
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .editor-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .editor-row input[type="text"] {
+      flex: 1 1 140px;
+    }
+    .editor-row button {
+      flex: 1 1 auto;
+    }
+    .palette-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 4px;
+    }
+    .palette-btn {
+      padding: 8px 2px;
+      font-size: 0.9rem;
+      background: #f9e4b7;
+      border-color: #8c6239;
+    }
+    .palette-btn.active {
+      background: #3b6e8c;
+      color: #fff;
+      border-color: #2c546b;
+    }
+    .record-badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: bold;
+      background: #e5e7eb;
+      color: #374151;
+    }
+    .record-badge.recording {
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+
+    /* 控えめなバックアップ折りたたみ */
+    details.backup-details {
+      border-top: 1px solid #eee;
+      padding-top: 8px;
+      font-size: 0.84rem;
+      color: #555;
+    }
+    details.backup-details summary {
+      cursor: pointer;
+      user-select: none;
+      padding: 4px 0;
+    }
+
+    /* 別画面（保存棋譜一覧モーダル） */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      z-index: 100;
+    }
+    .modal-window {
+      width: 100%;
+      max-width: 640px;
+      max-height: 88vh;
+      background: #ffffff;
+      border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-header {
+      padding: 12px 16px;
+      background: #f4f1ea;
+      border-bottom: 1px solid #dfd7c8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-header h2 {
+      font-size: 1.05rem;
+    }
+    .modal-body {
+      padding: 14px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-io-box {
+      background: #f6f9fb;
+      border: 1px solid #cfe0eb;
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .selection-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.84rem;
+    }
+    .selection-btns {
+      display: flex;
+      gap: 6px;
+    }
+    .selection-btns button {
+      padding: 5px 10px;
+      font-size: 0.8rem;
+    }
+    .saved-kifu-card {
+      border: 1px solid #dfd7c8;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fcfbf8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .saved-kifu-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 190px;
+    }
+    .saved-kifu-check input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+    }
+    .saved-kifu-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      flex: 1;
+    }
+    .saved-kifu-title {
+      font-weight: bold;
+      font-size: 0.95rem;
+    }
+    .saved-kifu-sub {
+      font-size: 0.8rem;
+      color: #555;
+    }
+    .saved-kifu-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .add-kifu-box {
+      border-top: 1px solid #eee;
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* スマホ向けレイアウト調整（480px以下） */
+    @media (max-width: 480px) {
+      body {
+        padding: 6px;
+      }
+      header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+      h1 {
+        font-size: 1.02rem;
+        text-align: center;
+      }
+      .mode-tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .mode-tab {
+        text-align: center;
+        padding: 7px 6px;
+        font-size: 0.84rem;
+      }
+      .app-container {
+        gap: 8px;
+      }
+      .control-section {
+        padding: 10px;
+        gap: 8px;
+      }
+      .nav-buttons button {
+        padding: 8px 3px;
+        font-size: 0.78rem;
+      }
+      .palette-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .palette-btn {
+        padding: 9px 4px;
+      }
+      .saved-kifu-actions {
+        width: 100%;
+      }
+      .saved-kifu-actions button {
+        flex: 1;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>将棋 棋譜並べ＆詰将棋アプリ</h1>
+    <div class="mode-tabs">
+      <button id="tab-kifu" class="mode-tab active">棋譜並べモード</button>
+      <button id="tab-tsume" class="mode-tab">詰将棋モード</button>
+    </div>
+  </header>
+
+  <div class="app-container">
+    <!-- 左：将棋盤と持駒 -->
+    <div class="board-section">
+      <div class="board-top-bar" id="board-top-bar">
+        <button id="btn-flip-board" class="flip-btn">⇅ 盤面回転（現在：先手視点）</button>
+      </div>
+
+      <div class="hand-box" id="top-hand-box">
+        <span class="hand-label" id="top-hand-label">☖後手持駒:</span>
+        <span id="top-hand-list">なし</span>
+      </div>
+
+      <div class="board-wrapper">
+        <div class="col-labels" id="col-labels">
+          <div>９</div><div>８</div><div>７</div><div>６</div><div>５</div><div>４</div><div>３</div><div>２</div><div>１</div>
+        </div>
+        <div class="board" id="board"></div>
+        <div class="row-labels" id="row-labels">
+          <div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div><div>七</div><div>八</div><div>九</div>
+        </div>
+      </div>
+
+      <div class="hand-box" id="bottom-hand-box">
+        <span class="hand-label" id="bottom-hand-label">☗先手持駒:</span>
+        <span id="bottom-hand-list">なし</span>
+      </div>
+    </div>
+
+    <!-- 右：操作パネル -->
+    <div class="control-section">
+      <!-- 共通：手数表示＆再生コントロール -->
+      <div class="status-bar">
+        <span id="move-counter">0 手目 / 全 0 手</span>
+        <span id="current-move-text">開始局面</span>
+      </div>
+
+      <div class="nav-buttons" id="nav-buttons">
+        <button id="btn-first">｜◀ 最初</button>
+        <button id="btn-prev">◀ 前へ</button>
+        <button id="btn-play" class="primary">▶ 再生</button>
+        <button id="btn-next">次へ ▶</button>
+        <button id="btn-last">最後 ▶｜</button>
+      </div>
+
+      <!-- 棋譜並べモード用：自動送り間隔 -->
+      <div class="auto-play-box" id="auto-play-box">
+        <label for="interval-select">自動送りの間隔：</label>
+        <select id="interval-select">
+          <option value="1000">1秒ごと</option>
+          <option value="2000" selected>2秒ごと</option>
+          <option value="3000">3秒ごと</option>
+          <option value="5000">5秒ごと</option>
+        </select>
+      </div>
+
+      <!-- 詰将棋モード用：前の問題・次の問題 -->
+      <div class="tsume-sub-nav hidden" id="tsume-sub-nav">
+        <button id="btn-prev-problem">◀ 前の問題</button>
+        <button id="btn-next-problem">次の問題 ▶</button>
+      </div>
+
+      <div class="kifu-list" id="kifu-list"></div>
+
+      <!-- モード1：棋譜並べ用パネル -->
+      <div id="kifu-panel">
+        <div class="kif-input-area">
+          <!-- 並べた回数カウンター＆棋譜メモ -->
+          <div class="study-tracker-box">
+            <div class="tracker-top">
+              <span class="count-badge" id="kifu-count-display">並べた回数：0 回</span>
+              <div class="count-btns">
+                <button id="btn-kifu-count-minus">－1</button>
+                <button id="btn-kifu-count-plus" class="primary">＋1回カウント</button>
+              </div>
+            </div>
+            <div class="memo-edit-row">
+              <input type="text" id="kifu-memo-input" placeholder="この棋譜のメモ・ポイント（例：▲4五角の筋に注意）" />
+              <button id="btn-save-kifu-meta">メモ保存</button>
+            </div>
+          </div>
+
+          <div class="save-bar">
+            <input type="text" id="kifu-title-input" placeholder="棋譜タイトル（例：角換わり 第1局）" />
+            <button id="btn-save-kifu" class="accent">棋譜を保存</button>
+            <button id="btn-open-kifu-modal" class="primary">保存一覧を開く</button>
+          </div>
+
+          <div class="file-upload-box">
+            <label for="kif-file-input" style="font-weight:bold; font-size:0.88rem;">📁 KIFファイルを選択して読み込む：</label>
+            <input type="file" id="kif-file-input" accept=".kif,.kifu,.txt" />
+            <div class="file-name-label" id="file-name-label">選択されていません（UTF-8 / Shift-JIS 自動対応）</div>
+          </div>
+
+          <label for="kif-textarea" style="font-weight:bold; font-size:0.88rem;">または、テキストを直接貼り付け：</label>
+          <textarea id="kif-textarea" placeholder="ここにKIFテキストを貼り付けてください"></textarea>
+          <div class="input-buttons">
+            <button id="btn-load-kif" class="primary">テキストを読み込む</button>
+            <button id="btn-reset-sample">サンプルに戻す</button>
+          </div>
+          <div class="info-msg" id="kifu-info-msg"></div>
+          <div class="error-msg" id="kifu-error-msg"></div>
+        </div>
+      </div>
+
+      <!-- モード2：詰将棋用パネル -->
+      <div id="tsume-panel" class="hidden">
+        <!-- 詰将棋 登録・編集エディタ（表示時はパネル最上部へ配置） -->
+        <div id="tsume-editor" class="editor-panel hidden">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong id="editor-heading">問題の登録</strong>
+            <span id="record-status-badge" class="record-badge">配置モード</span>
+          </div>
+
+          <div class="editor-row">
+            <input type="text" id="prob-title" placeholder="問題名（例：第1問）" />
+            <input type="text" id="prob-memo" placeholder="復習メモ・手筋など（任意）" />
+          </div>
+
+          <div style="font-size:0.84rem; font-weight:bold;">1. 駒を並べる（盤面タップで配置／再タップで削除）</div>
+          <div class="palette-grid" id="piece-palette"></div>
+          <div class="editor-row">
+            <button id="btn-toggle-side">向き：先手(☗)</button>
+            <button id="btn-toggle-promote">成駒：なし</button>
+            <button id="btn-add-hand-sente">＋先手持駒</button>
+            <button id="btn-add-hand-gote">＋後手持駒</button>
+            <button id="btn-clear-board" class="danger">盤面クリア</button>
+          </div>
+
+          <div style="font-size:0.84rem; font-weight:bold;">2. 正解手順を登録する（盤面・持駒をタップして動かす）</div>
+          <div class="editor-row">
+            <button id="btn-toggle-record" class="primary">● 手順を登録する</button>
+            <button id="btn-undo-move">1手戻す</button>
+            <button id="btn-clear-moves">手順クリア</button>
+          </div>
+
+          <div class="input-buttons">
+            <button id="btn-save-problem" class="accent">保存して閉じる</button>
+            <button id="btn-save-and-next" class="primary">保存して次の問題へ</button>
+            <button id="btn-cancel-edit">キャンセル</button>
+          </div>
+        </div>
+
+        <div class="selector-group">
+          <div class="selector-row">
+            <span class="selector-label">本を選択：</span>
+            <select id="book-select"></select>
+            <button id="btn-new-book" class="accent">＋ 新しい本</button>
+            <button id="btn-rename-book">本名変更</button>
+            <button id="btn-delete-book" class="danger">削除</button>
+          </div>
+          <div class="selector-row">
+            <span class="selector-label">問題選択：</span>
+            <select id="problem-select"></select>
+            <span class="order-btns">
+              <button id="btn-move-prob-up" title="問題を1つ上へ">↑</button>
+              <button id="btn-move-prob-down" title="問題を1つ下へ">↓</button>
+            </span>
+            <button id="btn-new-problem" class="accent">＋ 新規問題</button>
+            <button id="btn-edit-problem">編集</button>
+            <button id="btn-delete-problem" class="danger">削除</button>
+          </div>
+        </div>
+
+        <!-- 解けた／未解決ステータス＆復習メモ -->
+        <div class="review-card" id="review-card">
+          <div class="review-status-row">
+            <span id="problem-status-badge" class="status-pill unsolved">⬜ 未解決（要復習）</span>
+            <button id="btn-toggle-solved">✅ 解けたにする</button>
+          </div>
+          <div class="memo-edit-row">
+            <input type="text" id="quick-problem-memo" placeholder="復習メモ（例：初手の捨て駒が盲点だった）" />
+            <button id="btn-save-quick-memo">メモ保存</button>
+          </div>
+        </div>
+
+        <div class="info-msg" id="tsume-info-msg"></div>
+        <div class="error-msg" id="tsume-error-msg"></div>
+
+        <!-- 控えめなバックアップ折りたたみ（本単位JSON） -->
+        <details class="backup-details">
+          <summary>バックアップ・端末移行用（選択中の本をJSON書き出し／読み込み）</summary>
+          <div class="input-buttons" style="margin-top:8px;">
+            <button id="btn-export-book-json">選択中の本をJSON書き出し</button>
+            <button id="btn-import-json-trigger">JSON読み込み</button>
+            <input type="file" id="json-file-input" accept=".json,application/json" class="hidden" />
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- 別画面：保存した棋譜一覧モーダル -->
+  <div id="kifu-modal" class="modal-backdrop hidden">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h2>保存した棋譜一覧</h2>
+        <button id="btn-close-kifu-modal">✕ 閉じる</button>
+      </div>
+      <div class="modal-body">
+        <!-- 棋譜JSONの選択書き出し・ファイル選択読み込み -->
+        <div class="modal-io-box">
+          <div style="font-weight:bold; font-size:0.88rem;">💾 棋譜データのJSON書き出し・ファイル選択読み込み</div>
+          <div class="selection-toolbar">
+            <span id="selected-kifu-count">書き出し対象：0 / 0 件</span>
+            <div class="selection-btns">
+              <button id="btn-select-all-kifu">全選択</button>
+              <button id="btn-deselect-all-kifu">全解除</button>
+            </div>
+          </div>
+          <div class="input-buttons">
+            <button id="btn-export-kifus-json" class="accent">選択した棋譜をJSON書き出し</button>
+            <button id="btn-import-kifus-json-trigger">JSONファイルを選択して読み込み</button>
+            <input type="file" id="kifu-json-file-input" accept=".json,application/json" class="hidden" />
+          </div>
+          <div class="info-msg" id="modal-kifu-info"></div>
+          <div class="error-msg" id="modal-kifu-error"></div>
+        </div>
+
+        <div id="saved-kifu-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+
+        <div class="add-kifu-box">
+          <strong>新しい棋譜を追加登録</strong>
+          <input type="text" id="modal-new-kifu-title" placeholder="タイトルを入力（例：第2局 矢倉）" />
+          <input type="text" id="modal-new-kifu-memo" placeholder="メモ（任意）" />
+          <textarea id="modal-new-kifu-text" placeholder="ここにKIFテキストを貼り付けてください"></textarea>
+          <div class="input-buttons">
+            <button id="btn-modal-add-kifu" class="accent">一覧に追加して保存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SAMPLE_KIF = `手数----指手---------消費時間--
+   1 ７六歩(77)
+   2 ３四歩(33)
+   3 ２二角成(88)
+   4 同 銀(31)
+   5 ４五角打
+   6 ３二金(41)
+   7 ６三角成(45)
+   8 ６二銀(71)
+   9 ５四馬(63)`;
+
+    const SAVED_KIFU_KEY = "shogi_saved_kifus_v2";
+    const TSUME_BOOKS_KEY = "shogi_tsume_books_v2";
+
+    const DEFAULT_SAVED_KIFUS = [
+      {
+        id: "kifu-sample-1",
+        title: "サンプル棋譜（角換わり序盤）",
+        kifText: SAMPLE_KIF,
+        playCount: 0,
+        memo: "2二角成〜4五角打の筋を確認",
+        savedAt: "初期サンプル"
+      }
+    ];
+
+    const DEFAULT_TSUME_BOOKS = [
+      {
+        id: "book-sample-3te",
+        title: "サンプル3手詰の本",
+        problems: [
+          {
+            id: "prob-1",
+            title: "第1問（3手詰）",
+            solved: false,
+            memo: "頭に金・飛車＋角の連携をイメージ",
+            initialBoard: (() => {
+              const b = Array.from({ length: 9 }, () => Array(9).fill(null));
+              b[0][8] = { type: "OU", side: "gote" };
+              b[2][8] = { type: "FU", side: "sente" };
+              b[2][7] = { type: "KI", side: "sente" };
+              return { board: b, hands: { sente: ["HI", "KA"], gote: [] } };
+            })(),
+            moves: [
+              { from: "hand", to: { r: 1, c: 8 }, pieceType: "HI", side: "sente", promote: false, label: "☗１二飛打" },
+              { from: { r: 0, c: 8 }, to: { r: 1, c: 8 }, pieceType: "OU", side: "gote", promote: false, label: "☖１二玉" },
+              { from: { r: 2, c: 7 }, to: { r: 1, c: 8 }, pieceType: "KI", side: "sente", promote: false, label: "☗１二金" }
+            ]
+          }
+        ]
+      }
+    ];
+
+    const PIECE_NAMES = {
+      FU: "歩", KY: "香", KE: "桂", GI: "銀", KI: "金", KA: "角", HI: "飛", OU: "玉",
+      TO: "と", NY: "杏", NK: "圭", NG: "全", UM: "馬", RY: "龍"
+    };
+    const PALETTE_PIECES = ["OU", "HI", "KA", "KI", "GI", "KE", "KY", "FU"];
+    const PROMOTE_MAP = { FU: "TO", KY: "NY", KE: "NK", GI: "NG", KA: "UM", HI: "RY" };
+    const UNPROMOTE_MAP = { TO: "FU", NY: "KY", NK: "KE", NG: "GI", UM: "KA", RY: "HI" };
+    const KANJI_TO_PIECE = {
+      "歩": "FU", "香": "KY", "桂": "KE", "銀": "GI", "金": "KI", "角": "KA", "飛": "HI", "玉": "OU", "王": "OU",
+      "と": "TO", "成香": "NY", "成桂": "NK", "成銀": "NG", "馬": "UM", "龍": "RY", "竜": "RY"
+    };
+    const COL_KANJI = ["９", "８", "７", "６", "５", "４", "３", "２", "１"];
+    const ROW_KANJI = ["一", "二", "三", "四", "五", "六", "七", "八", "九"];
+
+    function createPieceElement(piece, isBoardFlipped = false) {
+      const wrap = document.createElement("div");
+      wrap.className = "shogi-piece";
+      const visualGote = isBoardFlipped ? (piece.side === "sente") : (piece.side === "gote");
+      if (visualGote) wrap.classList.add("piece-gote");
+      if (UNPROMOTE_MAP[piece.type]) wrap.classList.add("piece-promoted");
+
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("viewBox", "0 0 40 44");
+
+      const poly = document.createElementNS(ns, "polygon");
+      poly.setAttribute("class", "piece-shape");
+      poly.setAttribute("points", "20,3 35,10 37,41 3,41 5,10");
+
+      const text = document.createElementNS(ns, "text");
+      text.setAttribute("class", "piece-kanji");
+      text.setAttribute("x", "20");
+      text.setAttribute("y", "25.5");
+      text.textContent = PIECE_NAMES[piece.type];
+
+      svg.appendChild(poly);
+      svg.appendChild(text);
+      wrap.appendChild(svg);
+      return wrap;
+    }
+
+    function createEmptyBoard() {
+      return Array.from({ length: 9 }, () => Array(9).fill(null));
+    }
+
+    function createInitialHirateState() {
+      const board = createEmptyBoard();
+      const backRow = ["KY", "KE", "GI", "KI", "OU", "KI", "GI", "KE", "KY"];
+      for (let c = 0; c < 9; c++) {
+        board[0][c] = { type: backRow[c], side: "gote" };
+        board[8][c] = { type: backRow[c], side: "sente" };
+        board[2][c] = { type: "FU", side: "gote" };
+        board[6][c] = { type: "FU", side: "sente" };
+      }
+      board[1][1] = { type: "HI", side: "gote" };
+      board[1][7] = { type: "KA", side: "gote" };
+      board[7][7] = { type: "HI", side: "sente" };
+      board[7][1] = { type: "KA", side: "sente" };
+
+      return {
+        board,
+        hands: { sente: [], gote: [] },
+        lastTo: null,
+        moveText: "開始局面"
+      };
+    }
+
+    function cloneBoard(board) {
+      return board.map(row => row.map(cell => (cell ? { ...cell } : null)));
+    }
+
+    function cloneState(state) {
+      return {
+        board: cloneBoard(state.board),
+        hands: {
+          sente: [...state.hands.sente],
+          gote: [...state.hands.gote]
+        },
+        lastTo: state.lastTo ? { ...state.lastTo } : null,
+        moveText: state.moveText
+      };
+    }
+
+    function parseCol(ch) {
+      const map = { "１":1,"２":2,"３":3,"４":4,"５":5,"６":6,"７":7,"８":8,"９":9,"1":1,"2":2,"3":3,"4":4,"5":5,"6":6,"7":7,"8":8,"9":9 };
+      return 9 - map[ch];
+    }
+    function parseRow(ch) {
+      const map = { "一":0,"二":1,"三":2,"四":3,"五":4,"六":5,"七":6,"八":7,"九":8,"1":0,"2":1,"3":2,"4":3,"5":4,"6":5,"7":6,"8":7,"9":8 };
+      return map[ch];
+    }
+
+    function parseKIF(kifText) {
+      const lines = kifText.split(/\r?\n/);
+      const history = [createInitialHirateState()];
+      let current = cloneState(history[0]);
+      let moveIndex = 0;
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        const m = line.match(/^(\d+)\s+(.+?)(?:\((\d{2})\)|$)/);
+        if (!m) continue;
+
+        const num = parseInt(m[1], 10);
+        if (num !== moveIndex + 1) continue;
+
+        let moveStr = m[2].trim();
+        const timeMatch = moveStr.match(/^(同[\s ]*(?:成香|成桂|成銀|[^\s\d(成打不成]+)(?:成|不成|打)?|[１-９1-9][一-九1-9](?:成香|成桂|成銀|[^\s\d(成打不成]+)(?:成|不成|打)?)/);
+        if (timeMatch) {
+          moveStr = timeMatch[1].replace(/\s+/g, "");
+        } else {
+          moveStr = moveStr.split(/\s+/)[0];
+        }
+
+        const fromStr = m[3];
+        if (moveStr.includes("投了") || moveStr.includes("中断") || moveStr.includes("千日手") || moveStr.includes("詰み")) {
+          break;
+        }
+
+        const side = moveIndex % 2 === 0 ? "sente" : "gote";
+        const nextState = cloneState(current);
+        let toR, toC;
+        let restStr = moveStr;
+
+        if (restStr.startsWith("同")) {
+          if (!current.lastTo) throw new Error(`${num}手目: 「同」の基準となる前の手がありません`);
+          toR = current.lastTo.r;
+          toC = current.lastTo.c;
+          restStr = restStr.replace(/^同/, "");
+        } else {
+          toC = parseCol(restStr[0]);
+          toR = parseRow(restStr[1]);
+          if (isNaN(toC) || isNaN(toR)) throw new Error(`${num}手目: 座標を読み取れません (${moveStr})`);
+          restStr = restStr.slice(2);
+        }
+
+        const isDrop = restStr.includes("打");
+        const isPromote = restStr.includes("成") && !restStr.includes("不成");
+        const pieceKanji = restStr.replace(/(打|成|不成)/g, "");
+        const pieceType = KANJI_TO_PIECE[pieceKanji];
+        if (!pieceType) throw new Error(`${num}手目: 駒の種類を読み取れません (${moveStr})`);
+
+        if (isDrop) {
+          const handIdx = nextState.hands[side].indexOf(pieceType);
+          if (handIdx !== -1) nextState.hands[side].splice(handIdx, 1);
+          nextState.board[toR][toC] = { type: pieceType, side };
+        } else {
+          if (!fromStr) throw new Error(`${num}手目: 移動元の座標 (77) などがありません (${moveStr})`);
+          const fromC = 9 - parseInt(fromStr[0], 10);
+          const fromR = parseInt(fromStr[1], 10) - 1;
+          const movingPiece = nextState.board[fromR][fromC];
+          if (!movingPiece) throw new Error(`${num}手目: 移動元に駒がありません (${moveStr})`);
+
+          const captured = nextState.board[toR][toC];
+          if (captured) {
+            const baseType = UNPROMOTE_MAP[captured.type] || captured.type;
+            nextState.hands[side].push(baseType);
+          }
+
+          nextState.board[fromR][fromC] = null;
+          const finalType = isPromote ? (PROMOTE_MAP[movingPiece.type] || movingPiece.type) : movingPiece.type;
+          nextState.board[toR][toC] = { type: finalType, side };
+        }
+
+        nextState.lastTo = { r: toR, c: toC };
+        nextState.moveText = `${num}手目: ${side === "sente" ? "☗" : "☖"}${moveStr}`;
+        history.push(nextState);
+        current = nextState;
+        moveIndex++;
+      }
+
+      if (history.length <= 1) {
+        throw new Error("有効な手順が見つかりませんでした。KIF形式を確認してください。");
+      }
+      return history;
+    }
+
+    function buildTsumeStates(problem) {
+      const initB = problem && problem.initialBoard ? problem.initialBoard : { board: createEmptyBoard(), hands: { sente: [], gote: [] } };
+      const startState = {
+        board: cloneBoard(initB.board),
+        hands: {
+          sente: [...(initB.hands?.sente || [])],
+          gote: [...(initB.hands?.gote || [])]
+        },
+        lastTo: null,
+        moveText: "問題図（開始局面）"
+      };
+      const history = [startState];
+      let current = cloneState(startState);
+
+      (problem?.moves || []).forEach((mv, idx) => {
+        const nextState = cloneState(current);
+        const side = mv.side || (idx % 2 === 0 ? "sente" : "gote");
+        const toR = mv.to.r;
+        const toC = mv.to.c;
+
+        if (mv.from === "hand") {
+          const handIdx = nextState.hands[side].indexOf(mv.pieceType);
+          if (handIdx !== -1) nextState.hands[side].splice(handIdx, 1);
+          nextState.board[toR][toC] = { type: mv.pieceType, side };
+        } else {
+          const fromR = mv.from.r;
+          const fromC = mv.from.c;
+          const moving = nextState.board[fromR][fromC];
+          const captured = nextState.board[toR][toC];
+          if (captured && captured.type !== "OU") {
+            const baseType = UNPROMOTE_MAP[captured.type] || captured.type;
+            nextState.hands[side].push(baseType);
+          }
+          nextState.board[fromR][fromC] = null;
+          const basePiece = moving ? moving.type : mv.pieceType;
+          const finalType = mv.promote ? (PROMOTE_MAP[basePiece] || basePiece) : basePiece;
+          nextState.board[toR][toC] = { type: finalType, side };
+        }
+
+        const label = mv.label || formatMoveLabel(idx + 1, side, toR, toC, mv.pieceType, mv.from === "hand", mv.promote);
+        nextState.lastTo = { r: toR, c: toC };
+        nextState.moveText = `${idx + 1}手目: ${label}`;
+        history.push(nextState);
+        current = nextState;
+      });
+
+      return history;
+    }
+
+    function formatMoveLabel(stepNum, side, r, c, pieceType, isDrop, promote) {
+      const mark = side === "sente" ? "☗" : "☖";
+      const posStr = `${COL_KANJI[c]}${ROW_KANJI[r]}`;
+      const pName = PIECE_NAMES[pieceType] || "";
+      const suffix = isDrop ? "打" : (promote ? "成" : "");
+      return `${mark}${posStr}${pName}${suffix}`;
+    }
+
+    async function exportJsonWithPicker(jsonString, suggestedFileName) {
+      if (typeof window.showSaveFilePicker === "function") {
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: suggestedFileName,
+            types: [{
+              description: "JSONファイル",
+              accept: { "application/json": [".json"] }
+            }]
+          });
+          const writable = await handle.createWritable();
+          await writable.write(jsonString);
+          await writable.close();
+          return handle.name || suggestedFileName;
+        } catch (err) {
+          if (err && err.name === "AbortError") {
+            return null;
+          }
+        }
+      }
+
+      const blob = new Blob([jsonString], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = suggestedFileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      return suggestedFileName;
+    }
+
+    function loadSavedKifus() {
+      try {
+        const raw = localStorage.getItem(SAVED_KIFU_KEY) || localStorage.getItem("shogi_saved_kifus_v1");
+        if (!raw) return [...DEFAULT_SAVED_KIFUS];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed) || parsed.length === 0) return [...DEFAULT_SAVED_KIFUS];
+        return parsed.map(k => ({ playCount: 0, memo: "", ...k }));
+      } catch {
+        return [...DEFAULT_SAVED_KIFUS];
+      }
+    }
+
+    function saveSavedKifus(list) {
+      localStorage.setItem(SAVED_KIFU_KEY, JSON.stringify(list));
+    }
+
+    function loadTsumeBooks() {
+      try {
+        const raw = localStorage.getItem(TSUME_BOOKS_KEY) || localStorage.getItem("shogi_tsume_books_v1");
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_TSUME_BOOKS));
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.books) && parsed.books.length > 0) {
+          return parsed.books.map(b => ({
+            ...b,
+            problems: (b.problems || []).map(p => ({ solved: false, memo: "", ...p }))
+          }));
+        }
+        return JSON.parse(JSON.stringify(DEFAULT_TSUME_BOOKS));
+      } catch {
+        return JSON.parse(JSON.stringify(DEFAULT_TSUME_BOOKS));
+      }
+    }
+
+    function saveTsumeBooks(books) {
+      localStorage.setItem(TSUME_BOOKS_KEY, JSON.stringify({
+        version: 3,
+        updatedAt: new Date().toISOString(),
+        books
+      }));
+    }
+
+    let mode = "kifu";
+    let isBoardFlipped = false;
+    let kifuStates = [createInitialHirateState()];
+    let savedKifus = loadSavedKifus();
+    let selectedKifuIds = new Set(savedKifus.map(k => k.id));
+    let activeSavedKifuId = savedKifus[0] ? savedKifus[0].id : null;
+    let currentUnsavedPlayCount = 0;
+    let autoCountedForCurrentRun = false;
+
+    let tsumeBooks = loadTsumeBooks();
+    let currentBookId = tsumeBooks[0].id;
+    let currentProblemId = (tsumeBooks[0].problems[0] && tsumeBooks[0].problems[0].id) || null;
+    let tsumeStates = [{ board: createEmptyBoard(), hands: { sente: [], gote: [] }, lastTo: null, moveText: "問題図（開始局面）" }];
+
+    let currentStep = 0;
+    let timerId = null;
+
+    let isEditing = false;
+    let editingTargetId = null;
+    let isRecordingMoves = false;
+    let draftBoard = createEmptyBoard();
+    let draftHands = { sente: [], gote: [] };
+    let draftMoves = [];
+    let draftRecordStates = [];
+    let selectedPalettePiece = "FU";
+    let selectedSide = "sente";
+    let selectedPromote = false;
+    let activeSelection = null;
+
+    const tabKifu = document.getElementById("tab-kifu");
+    const tabTsume = document.getElementById("tab-tsume");
+    const kifuPanel = document.getElementById("kifu-panel");
+    const tsumePanel = document.getElementById("tsume-panel");
+    const navButtonsEl = document.getElementById("nav-buttons");
+    const autoPlayBoxEl = document.getElementById("auto-play-box");
+    const tsumeSubNavEl = document.getElementById("tsume-sub-nav");
+
+    const boardTopBarEl = document.getElementById("board-top-bar");
+    const btnFlipBoard = document.getElementById("btn-flip-board");
+    const colLabelsEl = document.getElementById("col-labels");
+    const rowLabelsEl = document.getElementById("row-labels");
+    const boardEl = document.getElementById("board");
+    const topHandLabelEl = document.getElementById("top-hand-label");
+    const topHandListEl = document.getElementById("top-hand-list");
+    const bottomHandLabelEl = document.getElementById("bottom-hand-label");
+    const bottomHandListEl = document.getElementById("bottom-hand-list");
+
+    const counterEl = document.getElementById("move-counter");
+    const moveTextEl = document.getElementById("current-move-text");
+    const kifuListEl = document.getElementById("kifu-list");
+    const btnPlay = document.getElementById("btn-play");
+    const intervalSelect = document.getElementById("interval-select");
+
+    const kifuCountDisplay = document.getElementById("kifu-count-display");
+    const kifuMemoInput = document.getElementById("kifu-memo-input");
+    const kifuTitleInput = document.getElementById("kifu-title-input");
+    const kifTextarea = document.getElementById("kif-textarea");
+    const kifFileInput = document.getElementById("kif-file-input");
+    const fileNameLabel = document.getElementById("file-name-label");
+    const kifuInfoMsgEl = document.getElementById("kifu-info-msg");
+    const kifuErrorMsgEl = document.getElementById("kifu-error-msg");
+
+    const kifuModal = document.getElementById("kifu-modal");
+    const savedKifuListEl = document.getElementById("saved-kifu-list");
+    const selectedKifuCountEl = document.getElementById("selected-kifu-count");
+    const modalNewKifuTitle = document.getElementById("modal-new-kifu-title");
+    const modalNewKifuMemo = document.getElementById("modal-new-kifu-memo");
+    const modalNewKifuText = document.getElementById("modal-new-kifu-text");
+    const modalKifuError = document.getElementById("modal-kifu-error");
+    const modalKifuInfo = document.getElementById("modal-kifu-info");
+    const kifuJsonFileInput = document.getElementById("kifu-json-file-input");
+
+    const bookSelect = document.getElementById("book-select");
+    const problemSelect = document.getElementById("problem-select");
+    const btnMoveProbUp = document.getElementById("btn-move-prob-up");
+    const btnMoveProbDown = document.getElementById("btn-move-prob-down");
+    const problemStatusBadge = document.getElementById("problem-status-badge");
+    const btnToggleSolved = document.getElementById("btn-toggle-solved");
+    const quickProblemMemo = document.getElementById("quick-problem-memo");
+    const tsumeEditor = document.getElementById("tsume-editor");
+    const editorHeading = document.getElementById("editor-heading");
+    const recordStatusBadge = document.getElementById("record-status-badge");
+    const probTitleInput = document.getElementById("prob-title");
+    const probMemoInput = document.getElementById("prob-memo");
+    const piecePaletteEl = document.getElementById("piece-palette");
+    const tsumeInfoMsgEl = document.getElementById("tsume-info-msg");
+    const tsumeErrorMsgEl = document.getElementById("tsume-error-msg");
+    const jsonFileInput = document.getElementById("json-file-input");
+
+    function updateSelectedKifuCountLabel() {
+      const validSelected = savedKifus.filter(k => selectedKifuIds.has(k.id)).length;
+      selectedKifuCountEl.textContent = `書き出し対象：${validSelected} / ${savedKifus.length} 件`;
+    }
+
+    function getActiveSavedKifu() {
+      if (!activeSavedKifuId) return null;
+      return savedKifus.find(k => k.id === activeSavedKifuId) || null;
+    }
+
+    function updateKifuTrackerUI() {
+      const savedItem = getActiveSavedKifu();
+      const count = savedItem ? (savedItem.playCount || 0) : currentUnsavedPlayCount;
+      kifuCountDisplay.textContent = `並べた回数：${count} 回`;
+      if (savedItem) {
+        kifuMemoInput.value = savedItem.memo || "";
+      }
+    }
+
+    function incrementKifuCount(delta) {
+      const savedItem = getActiveSavedKifu();
+      if (savedItem) {
+        savedItem.playCount = Math.max(0, (savedItem.playCount || 0) + delta);
+        saveSavedKifus(savedKifus);
+      } else {
+        currentUnsavedPlayCount = Math.max(0, currentUnsavedPlayCount + delta);
+      }
+      updateKifuTrackerUI();
+    }
+
+    function checkAutoCountCompletion() {
+      if (mode !== "kifu") return;
+      if (kifuStates.length <= 1) return;
+      if (currentStep === kifuStates.length - 1 && !autoCountedForCurrentRun) {
+        autoCountedForCurrentRun = true;
+        incrementKifuCount(1);
+      }
+    }
+
+    function getCurrentBook() {
+      return tsumeBooks.find(b => b.id === currentBookId) || tsumeBooks[0];
+    }
+
+    function getCurrentProblem() {
+      const book = getCurrentBook();
+      if (!book || !Array.isArray(book.problems) || book.problems.length === 0) return null;
+      return book.problems.find(p => p.id === currentProblemId) || book.problems[0];
+    }
+
+    function getActiveStates() {
+      if (mode === "tsume" && isEditing && isRecordingMoves && draftRecordStates.length > 0) {
+        return draftRecordStates;
+      }
+      return mode === "kifu" ? kifuStates : tsumeStates;
+    }
+
+    function getDisplayedBoardAndHands() {
+      if (mode === "tsume" && isEditing) {
+        if (isRecordingMoves && draftRecordStates.length > 0) {
+          const st = draftRecordStates[draftRecordStates.length - 1];
+          return { board: st.board, hands: st.hands, lastTo: st.lastTo };
+        }
+        return { board: draftBoard, hands: draftHands, lastTo: null };
+      }
+      const states = getActiveStates();
+      const st = states[currentStep] || states[0];
+      return { board: st.board, hands: st.hands, lastTo: st.lastTo };
+    }
+
+    function renderCoordinates() {
+      const flipped = mode === "kifu" && isBoardFlipped;
+      const cols = flipped ? [...COL_KANJI].reverse() : COL_KANJI;
+      const rows = flipped ? [...ROW_KANJI].reverse() : ROW_KANJI;
+      colLabelsEl.innerHTML = cols.map(c => `<div>${c}</div>`).join("");
+      rowLabelsEl.innerHTML = rows.map(r => `<div>${r}</div>`).join("");
+    }
+
+    function render() {
+      const flipped = mode === "kifu" && isBoardFlipped;
+      const { board, hands, lastTo } = getDisplayedBoardAndHands();
+      renderCoordinates();
+      boardEl.innerHTML = "";
+
+      for (let viewR = 0; viewR < 9; viewR++) {
+        for (let viewC = 0; viewC < 9; viewC++) {
+          const r = flipped ? 8 - viewR : viewR;
+          const c = flipped ? 8 - viewC : viewC;
+
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          if (lastTo && lastTo.r === r && lastTo.c === c) {
+            cell.classList.add("last-move");
+          }
+          if (activeSelection && activeSelection.source === "board" && activeSelection.r === r && activeSelection.c === c) {
+            cell.classList.add("selected-cell");
+          }
+          const p = board[r][c];
+          if (p) {
+            cell.appendChild(createPieceElement(p, flipped));
+          }
+          cell.addEventListener("click", () => handleCellClick(r, c));
+          boardEl.appendChild(cell);
+        }
+      }
+
+      if (flipped) {
+        topHandLabelEl.textContent = "☗先手持駒:";
+        renderHand(topHandListEl, hands.sente, "sente");
+        bottomHandLabelEl.textContent = "☖後手持駒:";
+        renderHand(bottomHandListEl, hands.gote, "gote");
+      } else {
+        topHandLabelEl.textContent = "☖後手持駒:";
+        renderHand(topHandListEl, hands.gote, "gote");
+        bottomHandLabelEl.textContent = "☗先手持駒:";
+        renderHand(bottomHandListEl, hands.sente, "sente");
+      }
+
+      const states = getActiveStates();
+      const stepIdx = (mode === "tsume" && isEditing && isRecordingMoves) ? states.length - 1 : currentStep;
+      const currentSt = states[stepIdx] || states[0];
+
+      counterEl.textContent = `${stepIdx} 手目 / 全 ${Math.max(0, states.length - 1)} 手`;
+      moveTextEl.textContent = currentSt ? currentSt.moveText : "開始局面";
+
+      renderMoveList(states, stepIdx);
+    }
+
+    function renderHand(container, handArr, side) {
+      if (!handArr || handArr.length === 0) {
+        container.textContent = "なし";
+        return;
+      }
+      const counts = {};
+      handArr.forEach(t => { counts[t] = (counts[t] || 0) + 1; });
+      container.innerHTML = "";
+      Object.entries(counts).forEach(([type, count]) => {
+        const badge = document.createElement("span");
+        badge.className = "hand-piece";
+        if (activeSelection && activeSelection.source === "hand" && activeSelection.side === side && activeSelection.pieceType === type) {
+          badge.classList.add("selected");
+        }
+        badge.textContent = `${PIECE_NAMES[type]}${count > 1 ? count : ""}`;
+        badge.addEventListener("click", () => handleHandClick(side, type));
+        container.appendChild(badge);
+      });
+    }
+
+    function renderMoveList(states, activeIdx) {
+      kifuListEl.innerHTML = "";
+      states.forEach((st, idx) => {
+        const div = document.createElement("div");
+        div.className = "kifu-item" + (idx === activeIdx ? " active" : "");
+        div.textContent = idx === 0 ? "0手目: 開始局面" : st.moveText;
+        div.addEventListener("click", () => {
+          if (mode === "tsume" && isEditing && isRecordingMoves) return;
+          stopAutoPlay();
+          currentStep = idx;
+          if (currentStep === 0) autoCountedForCurrentRun = false;
+          checkAutoCountCompletion();
+          render();
+        });
+        kifuListEl.appendChild(div);
+      });
+      const activeEl = kifuListEl.querySelector(".kifu-item.active");
+      if (activeEl) {
+        const itemTop = activeEl.offsetTop - kifuListEl.offsetTop;
+        const itemBottom = itemTop + activeEl.offsetHeight;
+        if (itemTop < kifuListEl.scrollTop) {
+          kifuListEl.scrollTop = itemTop;
+        } else if (itemBottom > kifuListEl.scrollTop + kifuListEl.clientHeight) {
+          kifuListEl.scrollTop = itemBottom - kifuListEl.clientHeight;
+        }
+      }
+    }
+
+    function handleCellClick(r, c) {
+      if (!(mode === "tsume" && isEditing)) return;
+
+      if (!isRecordingMoves) {
+        const existing = draftBoard[r][c];
+        if (existing) {
+          draftBoard[r][c] = null;
+        } else {
+          const finalType = selectedPromote ? (PROMOTE_MAP[selectedPalettePiece] || selectedPalettePiece) : selectedPalettePiece;
+          draftBoard[r][c] = { type: finalType, side: selectedSide };
+        }
+        render();
+        return;
+      }
+
+      const currentRecordState = draftRecordStates[draftRecordStates.length - 1];
+      const clickedPiece = currentRecordState.board[r][c];
+
+      if (!activeSelection) {
+        if (clickedPiece) {
+          activeSelection = { source: "board", r, c, side: clickedPiece.side };
+          render();
+        }
+        return;
+      }
+
+      if (activeSelection.source === "board") {
+        if (activeSelection.r === r && activeSelection.c === c) {
+          activeSelection = null;
+          render();
+          return;
+        }
+        const fromR = activeSelection.r;
+        const fromC = activeSelection.c;
+        const moving = currentRecordState.board[fromR][fromC];
+        if (!moving) {
+          activeSelection = null;
+          render();
+          return;
+        }
+        const shouldPromote = selectedPromote || (
+          PROMOTE_MAP[moving.type] && (
+            (moving.side === "sente" && (fromR <= 2 || r <= 2)) ||
+            (moving.side === "gote" && (fromR >= 6 || r >= 6))
+          )
+        );
+        const moveObj = {
+          from: { r: fromR, c: fromC },
+          to: { r, c },
+          pieceType: moving.type,
+          side: moving.side,
+          promote: Boolean(PROMOTE_MAP[moving.type] && shouldPromote)
+        };
+        recordMoveToDraft(moveObj);
+        activeSelection = null;
+        return;
+      }
+
+      if (activeSelection.source === "hand") {
+        if (clickedPiece) {
+          activeSelection = null;
+          render();
+          return;
+        }
+        const moveObj = {
+          from: "hand",
+          to: { r, c },
+          pieceType: activeSelection.pieceType,
+          side: activeSelection.side,
+          promote: false
+        };
+        recordMoveToDraft(moveObj);
+        activeSelection = null;
+      }
+    }
+
+    function handleHandClick(side, pieceType) {
+      if (!(mode === "tsume" && isEditing)) return;
+
+      if (!isRecordingMoves) {
+        const idx = draftHands[side].indexOf(pieceType);
+        if (idx !== -1) {
+          draftHands[side].splice(idx, 1);
+          render();
+        }
+        return;
+      }
+
+      if (activeSelection && activeSelection.source === "hand" && activeSelection.side === side && activeSelection.pieceType === pieceType) {
+        activeSelection = null;
+      } else {
+        activeSelection = { source: "hand", side, pieceType };
+      }
+      render();
+    }
+
+    function recordMoveToDraft(moveObj) {
+      const prevState = draftRecordStates[draftRecordStates.length - 1];
+      const nextState = cloneState(prevState);
+      const stepNum = draftMoves.length + 1;
+
+      if (moveObj.from === "hand") {
+        const handIdx = nextState.hands[moveObj.side].indexOf(moveObj.pieceType);
+        if (handIdx === -1) return;
+        nextState.hands[moveObj.side].splice(handIdx, 1);
+        nextState.board[moveObj.to.r][moveObj.to.c] = { type: moveObj.pieceType, side: moveObj.side };
+      } else {
+        const moving = nextState.board[moveObj.from.r][moveObj.from.c];
+        if (!moving) return;
+        const captured = nextState.board[moveObj.to.r][moveObj.to.c];
+        if (captured && captured.type !== "OU") {
+          const baseType = UNPROMOTE_MAP[captured.type] || captured.type;
+          nextState.hands[moveObj.side].push(baseType);
+        }
+        nextState.board[moveObj.from.r][moveObj.from.c] = null;
+        const finalType = moveObj.promote ? (PROMOTE_MAP[moving.type] || moving.type) : moving.type;
+        nextState.board[moveObj.to.r][moveObj.to.c] = { type: finalType, side: moveObj.side };
+      }
+
+      moveObj.label = formatMoveLabel(stepNum, moveObj.side, moveObj.to.r, moveObj.to.c, moveObj.pieceType, moveObj.from === "hand", moveObj.promote);
+      nextState.lastTo = { r: moveObj.to.r, c: moveObj.to.c };
+      nextState.moveText = `${stepNum}手目: ${moveObj.label}`;
+
+      draftMoves.push(moveObj);
+      draftRecordStates.push(nextState);
+      render();
+    }
+
+    function stopAutoPlay() {
+      if (timerId !== null) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+      btnPlay.textContent = "▶ 再生";
+      btnPlay.classList.remove("playing");
+    }
+
+    function startAutoPlay() {
+      if (mode !== "kifu") return;
+      const states = getActiveStates();
+      if (states.length <= 1) return;
+      if (currentStep >= states.length - 1) {
+        currentStep = 0;
+        autoCountedForCurrentRun = false;
+        render();
+      }
+      const ms = parseInt(intervalSelect.value, 10);
+      btnPlay.textContent = "■ 停止";
+      btnPlay.classList.add("playing");
+      timerId = setInterval(() => {
+        const curStates = getActiveStates();
+        if (currentStep < curStates.length - 1) {
+          currentStep++;
+          checkAutoCountCompletion();
+          render();
+        } else {
+          stopAutoPlay();
+        }
+      }, ms);
+    }
+
+    function loadKifData(text, title = "", savedItem = null) {
+      kifuErrorMsgEl.textContent = "";
+      kifuInfoMsgEl.textContent = "";
+      stopAutoPlay();
+      try {
+        kifuStates = parseKIF(text);
+        if (savedItem) {
+          activeSavedKifuId = savedItem.id;
+          kifuTitleInput.value = savedItem.title || "";
+          kifuMemoInput.value = savedItem.memo || "";
+        } else {
+          activeSavedKifuId = null;
+          currentUnsavedPlayCount = 0;
+          if (title) kifuTitleInput.value = title;
+          kifuMemoInput.value = "";
+        }
+        autoCountedForCurrentRun = false;
+        currentStep = 0;
+        updateKifuTrackerUI();
+        render();
+      } catch (e) {
+        kifuErrorMsgEl.textContent = e.message;
+        render();
+      }
+    }
+
+    function renderSavedKifuModalList() {
+      savedKifuListEl.innerHTML = "";
+      updateSelectedKifuCountLabel();
+
+      if (savedKifus.length === 0) {
+        const empty = document.createElement("div");
+        empty.style.color = "#666";
+        empty.style.fontSize = "0.9rem";
+        empty.textContent = "保存されている棋譜はありません。下のフォームから追加するか、JSONファイルを読み込めます。";
+        savedKifuListEl.appendChild(empty);
+        return;
+      }
+
+      savedKifus.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "saved-kifu-card";
+
+        const checkWrap = document.createElement("label");
+        checkWrap.className = "saved-kifu-check";
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = selectedKifuIds.has(item.id);
+        checkbox.addEventListener("change", () => {
+          if (checkbox.checked) {
+            selectedKifuIds.add(item.id);
+          } else {
+            selectedKifuIds.delete(item.id);
+          }
+          updateSelectedKifuCountLabel();
+        });
+
+        const meta = document.createElement("div");
+        meta.className = "saved-kifu-meta";
+        const titleEl = document.createElement("div");
+        titleEl.className = "saved-kifu-title";
+        titleEl.textContent = `${item.title || "無題の棋譜"}（並べた回数: ${item.playCount || 0}回）`;
+        const subEl = document.createElement("div");
+        subEl.className = "saved-kifu-sub";
+        subEl.textContent = item.memo ? `メモ: ${item.memo}` : `保存日: ${item.savedAt || "-"}`;
+        meta.appendChild(titleEl);
+        meta.appendChild(subEl);
+
+        checkWrap.appendChild(checkbox);
+        checkWrap.appendChild(meta);
+
+        const actions = document.createElement("div");
+        actions.className = "saved-kifu-actions";
+
+        const loadBtn = document.createElement("button");
+        loadBtn.className = "primary";
+        loadBtn.textContent = "開く";
+        loadBtn.addEventListener("click", () => {
+          kifTextarea.value = item.kifText;
+          loadKifData(item.kifText, item.title, item);
+          kifuModal.classList.add("hidden");
+          kifuInfoMsgEl.textContent = `「${item.title}」を読み込みました。`;
+        });
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "danger";
+        delBtn.textContent = "削除";
+        delBtn.addEventListener("click", () => {
+          savedKifus = savedKifus.filter(k => k.id !== item.id);
+          selectedKifuIds.delete(item.id);
+          if (activeSavedKifuId === item.id) {
+            activeSavedKifuId = null;
+            updateKifuTrackerUI();
+          }
+          saveSavedKifus(savedKifus);
+          renderSavedKifuModalList();
+        });
+
+        actions.appendChild(loadBtn);
+        actions.appendChild(delBtn);
+        card.appendChild(checkWrap);
+        card.appendChild(actions);
+        savedKifuListEl.appendChild(card);
+      });
+    }
+
+    function refreshBookAndProblemSelectors() {
+      if (tsumeBooks.length === 0) {
+        tsumeBooks = JSON.parse(JSON.stringify(DEFAULT_TSUME_BOOKS));
+      }
+      const book = getCurrentBook();
+      currentBookId = book.id;
+
+      bookSelect.innerHTML = "";
+      tsumeBooks.forEach(b => {
+        const probs = b.problems || [];
+        const solvedCnt = probs.filter(p => p.solved).length;
+        const opt = document.createElement("option");
+        opt.value = b.id;
+        opt.textContent = `${b.title} (${solvedCnt}/${probs.length}問クリア)`;
+        if (b.id === currentBookId) opt.selected = true;
+        bookSelect.appendChild(opt);
+      });
+
+      problemSelect.innerHTML = "";
+      const probs = book.problems || [];
+      if (probs.length === 0) {
+        currentProblemId = null;
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "問題なし（「＋ 新規問題」で作成）";
+        problemSelect.appendChild(opt);
+        tsumeStates = [{ board: createEmptyBoard(), hands: { sente: [], gote: [] }, lastTo: null, moveText: "問題がありません" }];
+        updateReviewCardUI(null);
+      } else {
+        const targetProb = probs.find(p => p.id === currentProblemId) || probs[0];
+        currentProblemId = targetProb.id;
+        probs.forEach((p, idx) => {
+          const opt = document.createElement("option");
+          opt.value = p.id;
+          const mark = p.solved ? "✅" : "⬜";
+          opt.textContent = `${mark} ${idx + 1}. ${p.title || "無題の問題"} (${(p.moves || []).length}手)`;
+          if (p.id === currentProblemId) opt.selected = true;
+          problemSelect.appendChild(opt);
+        });
+        tsumeStates = buildTsumeStates(targetProb);
+        updateReviewCardUI(targetProb);
+      }
+
+      updateProblemOrderAndNavButtons();
+    }
+
+    function updateReviewCardUI(problem) {
+      const reviewCard = document.getElementById("review-card");
+      if (!problem) {
+        reviewCard.classList.add("hidden");
+        return;
+      }
+      reviewCard.classList.remove("hidden");
+      if (problem.solved) {
+        problemStatusBadge.textContent = "✅ 解けた（クリア済み）";
+        problemStatusBadge.className = "status-pill solved";
+        btnToggleSolved.textContent = "⬜ 未解決に戻す";
+      } else {
+        problemStatusBadge.textContent = "⬜ 未解決（要復習）";
+        problemStatusBadge.className = "status-pill unsolved";
+        btnToggleSolved.textContent = "✅ 解けたにする";
+      }
+      quickProblemMemo.value = problem.memo || "";
+    }
+
+    function updateProblemOrderAndNavButtons() {
+      const book = getCurrentBook();
+      const probs = (book && book.problems) || [];
+      const idx = probs.findIndex(p => p.id === currentProblemId);
+      document.getElementById("btn-prev-problem").disabled = idx <= 0;
+      document.getElementById("btn-next-problem").disabled = idx < 0 || idx >= probs.length - 1;
+      btnMoveProbUp.disabled = idx <= 0;
+      btnMoveProbDown.disabled = idx < 0 || idx >= probs.length - 1;
+    }
+
+    function moveCurrentProblem(delta) {
+      const book = getCurrentBook();
+      if (!book || !Array.isArray(book.problems)) return;
+      const idx = book.problems.findIndex(p => p.id === currentProblemId);
+      if (idx < 0) return;
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= book.problems.length) return;
+
+      const [moved] = book.problems.splice(idx, 1);
+      book.problems.splice(targetIdx, 0, moved);
+      saveTsumeBooks(tsumeBooks);
+      refreshBookAndProblemSelectors();
+      tsumeInfoMsgEl.textContent = `「${moved.title || "無題の問題"}」を ${targetIdx + 1} 番目に移動しました。`;
+    }
+
+    function selectBook(bookId) {
+      stopAutoPlay();
+      isEditing = false;
+      isRecordingMoves = false;
+      activeSelection = null;
+      tsumeEditor.classList.add("hidden");
+      currentBookId = bookId;
+      const book = getCurrentBook();
+      currentProblemId = (book.problems && book.problems[0]) ? book.problems[0].id : null;
+      currentStep = 0;
+      refreshBookAndProblemSelectors();
+      render();
+    }
+
+    function selectProblem(probId) {
+      stopAutoPlay();
+      isEditing = false;
+      isRecordingMoves = false;
+      activeSelection = null;
+      tsumeEditor.classList.add("hidden");
+      currentProblemId = probId;
+      currentStep = 0;
+      refreshBookAndProblemSelectors();
+      render();
+    }
+
+    function openEditor(problemToEdit = null) {
+      stopAutoPlay();
+      tsumeErrorMsgEl.textContent = "";
+      tsumeInfoMsgEl.textContent = "";
+      isEditing = true;
+      isRecordingMoves = false;
+      activeSelection = null;
+      tsumeEditor.classList.remove("hidden");
+      recordStatusBadge.textContent = "配置モード";
+      recordStatusBadge.classList.remove("recording");
+      document.getElementById("btn-toggle-record").textContent = "● 手順を登録する";
+
+      const book = getCurrentBook();
+      const nextNum = ((book && book.problems) ? book.problems.length : 0) + 1;
+
+      if (problemToEdit) {
+        editingTargetId = problemToEdit.id;
+        editorHeading.textContent = "問題の編集";
+        probTitleInput.value = problemToEdit.title || "";
+        probMemoInput.value = problemToEdit.memo || "";
+        draftBoard = cloneBoard(problemToEdit.initialBoard.board);
+        draftHands = {
+          sente: [...(problemToEdit.initialBoard.hands?.sente || [])],
+          gote: [...(problemToEdit.initialBoard.hands?.gote || [])]
+        };
+        draftMoves = (problemToEdit.moves || []).map(m => ({ ...m }));
+      } else {
+        editingTargetId = null;
+        editorHeading.textContent = "新規問題の登録";
+        probTitleInput.value = `第${nextNum}問`;
+        probMemoInput.value = "";
+        draftBoard = createEmptyBoard();
+        draftHands = { sente: [], gote: [] };
+        draftMoves = [];
+      }
+      draftRecordStates = [];
+      render();
+    }
+
+    function saveDraftProblem(continueNext = false) {
+      tsumeErrorMsgEl.textContent = "";
+      tsumeInfoMsgEl.textContent = "";
+      const book = getCurrentBook();
+      if (!book) return;
+      const existingProb = editingTargetId ? (book.problems || []).find(p => p.id === editingTargetId) : null;
+      const title = probTitleInput.value.trim() || "無題の問題";
+      const problemObj = {
+        id: editingTargetId || ("prob-" + Date.now()),
+        title,
+        solved: existingProb ? Boolean(existingProb.solved) : false,
+        memo: probMemoInput.value.trim(),
+        initialBoard: {
+          board: cloneBoard(draftBoard),
+          hands: {
+            sente: [...draftHands.sente],
+            gote: [...draftHands.gote]
+          }
+        },
+        moves: draftMoves.map(m => ({ ...m }))
+      };
+
+      if (!Array.isArray(book.problems)) book.problems = [];
+      if (editingTargetId) {
+        book.problems = book.problems.map(p => (p.id === editingTargetId ? problemObj : p));
+      } else {
+        book.problems.push(problemObj);
+      }
+
+      saveTsumeBooks(tsumeBooks);
+      currentProblemId = problemObj.id;
+      refreshBookAndProblemSelectors();
+
+      if (continueNext) {
+        openEditor(null);
+        tsumeInfoMsgEl.textContent = `「${title}」を保存しました。続けて次の問題を登録できます。`;
+      } else {
+        tsumeInfoMsgEl.textContent = `「${book.title}」に「${title}」を保存しました。`;
+        selectProblem(problemObj.id);
+      }
+    }
+
+    function rebuildDraftRecordStates() {
+      draftRecordStates = buildTsumeStates({
+        initialBoard: { board: draftBoard, hands: draftHands },
+        moves: draftMoves
+      });
+    }
+
+    function initPalette() {
+      piecePaletteEl.innerHTML = "";
+      PALETTE_PIECES.forEach(type => {
+        const btn = document.createElement("button");
+        btn.className = "palette-btn" + (type === selectedPalettePiece ? " active" : "");
+        btn.textContent = PIECE_NAMES[type];
+        btn.addEventListener("click", () => {
+          selectedPalettePiece = type;
+          initPalette();
+        });
+        piecePaletteEl.appendChild(btn);
+      });
+    }
+
+    function applyModeLayout() {
+      if (mode === "kifu") {
+        boardTopBarEl.classList.remove("hidden");
+        btnPlay.classList.remove("hidden");
+        navButtonsEl.classList.remove("tsume-four");
+        autoPlayBoxEl.classList.remove("hidden");
+        tsumeSubNavEl.classList.add("hidden");
+      } else {
+        boardTopBarEl.classList.add("hidden");
+        btnPlay.classList.add("hidden");
+        navButtonsEl.classList.add("tsume-four");
+        autoPlayBoxEl.classList.add("hidden");
+        tsumeSubNavEl.classList.remove("hidden");
+      }
+    }
+
+    btnFlipBoard.addEventListener("click", () => {
+      if (mode !== "kifu") return;
+      isBoardFlipped = !isBoardFlipped;
+      btnFlipBoard.textContent = isBoardFlipped
+        ? "⇅ 盤面回転（現在：後手視点）"
+        : "⇅ 盤面回転（現在：先手視点）";
+      btnFlipBoard.classList.toggle("flipped", isBoardFlipped);
+      render();
+    });
+
+    tabKifu.addEventListener("click", () => {
+      if (mode === "kifu") return;
+      stopAutoPlay();
+      mode = "kifu";
+      isEditing = false;
+      isRecordingMoves = false;
+      activeSelection = null;
+      tsumeEditor.classList.add("hidden");
+      tabKifu.classList.add("active");
+      tabTsume.classList.remove("active");
+      kifuPanel.classList.remove("hidden");
+      tsumePanel.classList.add("hidden");
+      applyModeLayout();
+      currentStep = 0;
+      render();
+    });
+
+    tabTsume.addEventListener("click", () => {
+      if (mode === "tsume") return;
+      stopAutoPlay();
+      mode = "tsume";
+      tabTsume.classList.add("active");
+      tabKifu.classList.remove("active");
+      tsumePanel.classList.remove("hidden");
+      kifuPanel.classList.add("hidden");
+      applyModeLayout();
+      currentStep = 0;
+      refreshBookAndProblemSelectors();
+      render();
+    });
+
+    document.getElementById("btn-first").addEventListener("click", () => {
+      stopAutoPlay();
+      currentStep = 0;
+      autoCountedForCurrentRun = false;
+      render();
+    });
+    document.getElementById("btn-prev").addEventListener("click", () => {
+      stopAutoPlay();
+      if (currentStep > 0) {
+        currentStep--;
+        if (currentStep === 0) autoCountedForCurrentRun = false;
+        render();
+      }
+    });
+    document.getElementById("btn-next").addEventListener("click", () => {
+      stopAutoPlay();
+      const states = getActiveStates();
+      if (currentStep < states.length - 1) {
+        currentStep++;
+        checkAutoCountCompletion();
+        render();
+      }
+    });
+    document.getElementById("btn-last").addEventListener("click", () => {
+      stopAutoPlay();
+      const states = getActiveStates();
+      currentStep = Math.max(0, states.length - 1);
+      checkAutoCountCompletion();
+      render();
+    });
+
+    btnPlay.addEventListener("click", () => {
+      if (timerId !== null) stopAutoPlay();
+      else startAutoPlay();
+    });
+
+    intervalSelect.addEventListener("change", () => {
+      if (timerId !== null) {
+        stopAutoPlay();
+        startAutoPlay();
+      }
+    });
+
+    document.getElementById("btn-kifu-count-plus").addEventListener("click", () => incrementKifuCount(1));
+    document.getElementById("btn-kifu-count-minus").addEventListener("click", () => incrementKifuCount(-1));
+    document.getElementById("btn-save-kifu-meta").addEventListener("click", () => {
+      kifuErrorMsgEl.textContent = "";
+      const savedItem = getActiveSavedKifu();
+      if (!savedItem) {
+        kifuErrorMsgEl.textContent = "先に下の「棋譜を保存」で棋譜を保存すると、メモと回数が紐づいて保存されます。";
+        return;
+      }
+      savedItem.memo = kifuMemoInput.value.trim();
+      saveSavedKifus(savedKifus);
+      kifuInfoMsgEl.textContent = "棋譜のメモを保存しました。";
+    });
+
+    kifFileInput.addEventListener("change", (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      fileNameLabel.textContent = `読み込み中: ${file.name}`;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const buffer = e.target.result;
+        let text = new TextDecoder("utf-8").decode(buffer);
+        if (text.includes("\uFFFD")) {
+          text = new TextDecoder("shift-jis").decode(buffer);
+        }
+        kifTextarea.value = text;
+        fileNameLabel.textContent = `読み込み完了: ${file.name}`;
+        const baseName = file.name.replace(/\.(kif|kifu|txt)$/i, "");
+        loadKifData(text, baseName, null);
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    document.getElementById("btn-load-kif").addEventListener("click", () => loadKifData(kifTextarea.value, "", null));
+    document.getElementById("btn-reset-sample").addEventListener("click", () => {
+      kifFileInput.value = "";
+      fileNameLabel.textContent = "選択されていません（UTF-8 / Shift-JIS 自動対応）";
+      const sampleItem = savedKifus.find(k => k.id === "kifu-sample-1") || null;
+      kifTextarea.value = SAMPLE_KIF;
+      loadKifData(SAMPLE_KIF, "サンプル棋譜", sampleItem);
+    });
+
+    document.getElementById("btn-save-kifu").addEventListener("click", () => {
+      kifuErrorMsgEl.textContent = "";
+      kifuInfoMsgEl.textContent = "";
+      const text = kifTextarea.value.trim();
+      if (!text) {
+        kifuErrorMsgEl.textContent = "保存する棋譜テキストがありません。";
+        return;
+      }
+      try {
+        parseKIF(text);
+      } catch (e) {
+        kifuErrorMsgEl.textContent = "有効な手順を確認できませんでした: " + e.message;
+        return;
+      }
+      const title = kifuTitleInput.value.trim() || `保存棋譜 (${new Date().toLocaleDateString("ja-JP")})`;
+      const existing = getActiveSavedKifu();
+      if (existing && existing.kifText.trim() === text) {
+        existing.title = title;
+        existing.memo = kifuMemoInput.value.trim();
+        saveSavedKifus(savedKifus);
+        updateKifuTrackerUI();
+        kifuInfoMsgEl.textContent = `「${title}」の情報を更新しました。`;
+        return;
+      }
+
+      const newItem = {
+        id: "kifu-" + Date.now(),
+        title,
+        kifText: text,
+        playCount: currentUnsavedPlayCount,
+        memo: kifuMemoInput.value.trim(),
+        savedAt: new Date().toLocaleString("ja-JP")
+      };
+      savedKifus.unshift(newItem);
+      selectedKifuIds.add(newItem.id);
+      activeSavedKifuId = newItem.id;
+      saveSavedKifus(savedKifus);
+      updateKifuTrackerUI();
+      kifuInfoMsgEl.textContent = `「${title}」を保存一覧に追加しました。`;
+    });
+
+    document.getElementById("btn-open-kifu-modal").addEventListener("click", () => {
+      modalKifuError.textContent = "";
+      modalKifuInfo.textContent = "";
+      modalNewKifuTitle.value = "";
+      modalNewKifuMemo.value = "";
+      modalNewKifuText.value = "";
+      renderSavedKifuModalList();
+      kifuModal.classList.remove("hidden");
+    });
+
+    document.getElementById("btn-close-kifu-modal").addEventListener("click", () => {
+      kifuModal.classList.add("hidden");
+    });
+
+    document.getElementById("btn-select-all-kifu").addEventListener("click", () => {
+      modalKifuError.textContent = "";
+      selectedKifuIds = new Set(savedKifus.map(k => k.id));
+      renderSavedKifuModalList();
+    });
+
+    document.getElementById("btn-deselect-all-kifu").addEventListener("click", () => {
+      modalKifuError.textContent = "";
+      selectedKifuIds.clear();
+      renderSavedKifuModalList();
+    });
+
+    document.getElementById("btn-export-kifus-json").addEventListener("click", async () => {
+      modalKifuError.textContent = "";
+      modalKifuInfo.textContent = "";
+      const targets = savedKifus.filter(k => selectedKifuIds.has(k.id));
+      if (targets.length === 0) {
+        modalKifuError.textContent = "書き出す棋譜を1件以上選択してください。";
+        return;
+      }
+
+      const defaultName = targets.length === 1
+        ? (targets[0].title || "kifu").replace(/[\\/:*?"<>|]/g, "_") + ".json"
+        : `saved_kifus_${targets.length}件.json`;
+
+      const payload = {
+        type: "shogi_saved_kifus_v1",
+        exportedAt: new Date().toISOString(),
+        kifus: targets
+      };
+      const savedName = await exportJsonWithPicker(JSON.stringify(payload, null, 2), defaultName);
+      if (savedName) {
+        modalKifuInfo.textContent = `${savedName} として書き出しました（${targets.length}件）。`;
+      }
+    });
+
+    document.getElementById("btn-import-kifus-json-trigger").addEventListener("click", () => {
+      kifuJsonFileInput.click();
+    });
+
+    kifuJsonFileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      modalKifuError.textContent = "";
+      modalKifuInfo.textContent = "";
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          const list = Array.isArray(parsed) ? parsed : parsed.kifus;
+          if (!Array.isArray(list) || list.length === 0) {
+            throw new Error("有効な棋譜データが見つかりませんでした。");
+          }
+
+          const mapById = new Map(savedKifus.map(k => [k.id, k]));
+          let addedOrUpdated = 0;
+          list.forEach(item => {
+            if (item && typeof item.kifText === "string" && item.kifText.trim()) {
+              const id = item.id || ("kifu-" + Math.random().toString(36).slice(2, 8));
+              mapById.set(id, {
+                id,
+                title: item.title || "読み込み棋譜",
+                kifText: item.kifText,
+                playCount: Number(item.playCount) || 0,
+                memo: item.memo || "",
+                savedAt: item.savedAt || new Date().toLocaleString("ja-JP")
+              });
+              selectedKifuIds.add(id);
+              addedOrUpdated++;
+            }
+          });
+
+          if (addedOrUpdated === 0) {
+            throw new Error("取り込める棋譜テキストが含まれていません。");
+          }
+
+          savedKifus = Array.from(mapById.values());
+          saveSavedKifus(savedKifus);
+          renderSavedKifuModalList();
+          modalKifuInfo.textContent = `「${file.name}」から ${addedOrUpdated}件の棋譜を読み込みました。`;
+        } catch (err) {
+          modalKifuError.textContent = "JSONの読み込みに失敗しました: " + err.message;
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    document.getElementById("btn-modal-add-kifu").addEventListener("click", () => {
+      modalKifuError.textContent = "";
+      const text = modalNewKifuText.value.trim();
+      if (!text) {
+        modalKifuError.textContent = "KIFテキストを入力してください。";
+        return;
+      }
+      try {
+        parseKIF(text);
+      } catch (e) {
+        modalKifuError.textContent = "KIF解析エラー: " + e.message;
+        return;
+      }
+      const title = modalNewKifuTitle.value.trim() || `棋譜 ${savedKifus.length + 1}`;
+      const newItem = {
+        id: "kifu-" + Date.now(),
+        title,
+        kifText: text,
+        playCount: 0,
+        memo: modalNewKifuMemo.value.trim(),
+        savedAt: new Date().toLocaleString("ja-JP")
+      };
+      savedKifus.unshift(newItem);
+      selectedKifuIds.add(newItem.id);
+      saveSavedKifus(savedKifus);
+      modalNewKifuTitle.value = "";
+      modalNewKifuMemo.value = "";
+      modalNewKifuText.value = "";
+      renderSavedKifuModalList();
+    });
+
+    bookSelect.addEventListener("change", (e) => selectBook(e.target.value));
+    problemSelect.addEventListener("change", (e) => selectProblem(e.target.value));
+    btnMoveProbUp.addEventListener("click", () => moveCurrentProblem(-1));
+    btnMoveProbDown.addEventListener("click", () => moveCurrentProblem(1));
+
+    btnToggleSolved.addEventListener("click", () => {
+      const prob = getCurrentProblem();
+      if (!prob) return;
+      prob.solved = !prob.solved;
+      saveTsumeBooks(tsumeBooks);
+      refreshBookAndProblemSelectors();
+    });
+
+    document.getElementById("btn-save-quick-memo").addEventListener("click", () => {
+      const prob = getCurrentProblem();
+      if (!prob) return;
+      prob.memo = quickProblemMemo.value.trim();
+      saveTsumeBooks(tsumeBooks);
+      tsumeInfoMsgEl.textContent = "復習メモを保存しました。";
+    });
+
+    document.getElementById("btn-prev-problem").addEventListener("click", () => {
+      const book = getCurrentBook();
+      const probs = (book && book.problems) || [];
+      const idx = probs.findIndex(p => p.id === currentProblemId);
+      if (idx > 0) selectProblem(probs[idx - 1].id);
+    });
+
+    document.getElementById("btn-next-problem").addEventListener("click", () => {
+      const book = getCurrentBook();
+      const probs = (book && book.problems) || [];
+      const idx = probs.findIndex(p => p.id === currentProblemId);
+      if (idx >= 0 && idx < probs.length - 1) selectProblem(probs[idx + 1].id);
+    });
+
+    document.getElementById("btn-new-book").addEventListener("click", () => {
+      const name = prompt("新しい本のタイトルを入力してください：", `詰将棋の本 ${tsumeBooks.length + 1}`);
+      if (!name || !name.trim()) return;
+      const newBook = {
+        id: "book-" + Date.now(),
+        title: name.trim(),
+        problems: []
+      };
+      tsumeBooks.push(newBook);
+      saveTsumeBooks(tsumeBooks);
+      selectBook(newBook.id);
+      tsumeInfoMsgEl.textContent = `本「${newBook.title}」を作成しました。「＋ 新規問題」から問題を追加できます。`;
+    });
+
+    document.getElementById("btn-rename-book").addEventListener("click", () => {
+      const book = getCurrentBook();
+      if (!book) return;
+      const name = prompt("本のタイトルを変更：", book.title);
+      if (!name || !name.trim()) return;
+      book.title = name.trim();
+      saveTsumeBooks(tsumeBooks);
+      refreshBookAndProblemSelectors();
+      tsumeInfoMsgEl.textContent = `本名を「${book.title}」に変更しました。`;
+    });
+
+    document.getElementById("btn-delete-book").addEventListener("click", () => {
+      const book = getCurrentBook();
+      if (!book) return;
+      const probCount = (book.problems || []).length;
+      const msg = probCount > 0
+        ? `本「${book.title}」（全${probCount}問）を削除しますか？`
+        : `本「${book.title}」を削除しますか？`;
+      if (!confirm(msg)) return;
+
+      stopAutoPlay();
+      isEditing = false;
+      isRecordingMoves = false;
+      activeSelection = null;
+      tsumeEditor.classList.add("hidden");
+      tsumeErrorMsgEl.textContent = "";
+
+      const deletedTitle = book.title;
+      tsumeBooks = tsumeBooks.filter(b => b.id !== book.id);
+      if (tsumeBooks.length === 0) {
+        tsumeBooks = JSON.parse(JSON.stringify(DEFAULT_TSUME_BOOKS));
+      }
+
+      const nextBook = tsumeBooks[0];
+      currentBookId = nextBook.id;
+      currentProblemId = (nextBook.problems && nextBook.problems[0]) ? nextBook.problems[0].id : null;
+      currentStep = 0;
+
+      saveTsumeBooks(tsumeBooks);
+      refreshBookAndProblemSelectors();
+      render();
+      tsumeInfoMsgEl.textContent = `本「${deletedTitle}」を削除しました。`;
+    });
+
+    document.getElementById("btn-new-problem").addEventListener("click", () => openEditor(null));
+    document.getElementById("btn-edit-problem").addEventListener("click", () => {
+      const target = getCurrentProblem();
+      if (target) openEditor(target);
+    });
+
+    document.getElementById("btn-delete-problem").addEventListener("click", () => {
+      const book = getCurrentBook();
+      const target = getCurrentProblem();
+      if (!book || !target) return;
+      book.problems = book.problems.filter(p => p.id !== target.id);
+      currentProblemId = (book.problems[0] && book.problems[0].id) || null;
+      saveTsumeBooks(tsumeBooks);
+      refreshBookAndProblemSelectors();
+      currentStep = 0;
+      render();
+      tsumeInfoMsgEl.textContent = "問題を削除しました。";
+    });
+
+    document.getElementById("btn-toggle-side").addEventListener("click", (e) => {
+      selectedSide = selectedSide === "sente" ? "gote" : "sente";
+      e.target.textContent = selectedSide === "sente" ? "向き：先手(☗)" : "向き：後手(☖)";
+    });
+    document.getElementById("btn-toggle-promote").addEventListener("click", (e) => {
+      selectedPromote = !selectedPromote;
+      e.target.textContent = selectedPromote ? "成駒：あり" : "成駒：なし";
+    });
+    document.getElementById("btn-add-hand-sente").addEventListener("click", () => {
+      if (isRecordingMoves) return;
+      draftHands.sente.push(selectedPalettePiece);
+      render();
+    });
+    document.getElementById("btn-add-hand-gote").addEventListener("click", () => {
+      if (isRecordingMoves) return;
+      draftHands.gote.push(selectedPalettePiece);
+      render();
+    });
+    document.getElementById("btn-clear-board").addEventListener("click", () => {
+      if (isRecordingMoves) return;
+      draftBoard = createEmptyBoard();
+      draftHands = { sente: [], gote: [] };
+      draftMoves = [];
+      render();
+    });
+
+    document.getElementById("btn-toggle-record").addEventListener("click", (e) => {
+      activeSelection = null;
+      if (!isRecordingMoves) {
+        isRecordingMoves = true;
+        rebuildDraftRecordStates();
+        e.target.textContent = "■ 登録を終えて配置に戻る";
+        recordStatusBadge.textContent = "手順登録中";
+        recordStatusBadge.classList.add("recording");
+      } else {
+        isRecordingMoves = false;
+        e.target.textContent = "● 手順を登録する";
+        recordStatusBadge.textContent = "配置モード";
+        recordStatusBadge.classList.remove("recording");
+      }
+      render();
+    });
+
+    document.getElementById("btn-undo-move").addEventListener("click", () => {
+      if (draftMoves.length === 0) return;
+      draftMoves.pop();
+      activeSelection = null;
+      if (isRecordingMoves) rebuildDraftRecordStates();
+      render();
+    });
+
+    document.getElementById("btn-clear-moves").addEventListener("click", () => {
+      draftMoves = [];
+      activeSelection = null;
+      if (isRecordingMoves) rebuildDraftRecordStates();
+      render();
+    });
+
+    document.getElementById("btn-save-problem").addEventListener("click", () => saveDraftProblem(false));
+    document.getElementById("btn-save-and-next").addEventListener("click", () => saveDraftProblem(true));
+
+    document.getElementById("btn-cancel-edit").addEventListener("click", () => {
+      isEditing = false;
+      isRecordingMoves = false;
+      activeSelection = null;
+      tsumeEditor.classList.add("hidden");
+      tsumeErrorMsgEl.textContent = "";
+      render();
+    });
+
+    document.getElementById("btn-export-book-json").addEventListener("click", async () => {
+      const book = getCurrentBook();
+      if (!book) return;
+      const safeFileName = (book.title || "tsume_book").replace(/[\\/:*?"<>|]/g, "_") + ".json";
+      const payload = {
+        type: "tsume_book_v1",
+        exportedAt: new Date().toISOString(),
+        book
+      };
+      const savedName = await exportJsonWithPicker(JSON.stringify(payload, null, 2), safeFileName);
+      if (savedName) {
+        tsumeInfoMsgEl.textContent = `「${book.title}」を ${savedName} として書き出しました。`;
+      }
+    });
+
+    document.getElementById("btn-import-json-trigger").addEventListener("click", () => {
+      jsonFileInput.click();
+    });
+
+    jsonFileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      tsumeErrorMsgEl.textContent = "";
+      tsumeInfoMsgEl.textContent = "";
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (parsed && parsed.book && Array.isArray(parsed.book.problems)) {
+            const incomingBook = {
+              id: parsed.book.id || ("book-" + Date.now()),
+              title: parsed.book.title || file.name.replace(/\.json$/i, ""),
+              problems: parsed.book.problems.map(p => ({ solved: false, memo: "", ...p }))
+            };
+            const existingIdx = tsumeBooks.findIndex(b => b.id === incomingBook.id);
+            if (existingIdx >= 0) tsumeBooks[existingIdx] = incomingBook;
+            else tsumeBooks.push(incomingBook);
+            saveTsumeBooks(tsumeBooks);
+            selectBook(incomingBook.id);
+            tsumeInfoMsgEl.textContent = `本「${incomingBook.title}」（${incomingBook.problems.length}問）を読み込みました。`;
+            return;
+          }
+
+          const importedProbs = Array.isArray(parsed) ? parsed : parsed.problems;
+          if (Array.isArray(importedProbs) && importedProbs.length > 0) {
+            const bookTitle = file.name.replace(/\.json$/i, "") || "読み込み本";
+            const newBook = {
+              id: "book-" + Date.now(),
+              title: bookTitle,
+              problems: importedProbs.map(p => ({ solved: false, memo: "", ...p }))
+            };
+            tsumeBooks.push(newBook);
+            saveTsumeBooks(tsumeBooks);
+            selectBook(newBook.id);
+            tsumeInfoMsgEl.textContent = `「${bookTitle}」として${importedProbs.length}問を読み込みました。`;
+            return;
+          }
+
+          throw new Error("有効な詰将棋データが見つかりませんでした。");
+        } catch (err) {
+          tsumeErrorMsgEl.textContent = "JSONの読み込みに失敗しました: " + err.message;
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    initPalette();
+    applyModeLayout();
+    const initialSample = savedKifus[0] || null;
+    kifTextarea.value = initialSample ? initialSample.kifText : SAMPLE_KIF;
+    loadKifData(kifTextarea.value, initialSample ? initialSample.title : "サンプル棋譜", initialSample);
+    refreshBookAndProblemSelectors();
+    render();
+  </script>
+</body>
+</html>
