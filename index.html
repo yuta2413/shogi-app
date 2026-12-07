@@ -311,7 +311,8 @@
     }
     #btn-toggle-promote.active,
     #btn-add-hand-sente.active,
-    #btn-add-hand-gote.active {
+    #btn-add-hand-gote.active,
+    #btn-auto-gote-hand.active {
       background: #3b6e8c;
       color: #fff;
       border-color: #2c546b;
@@ -948,6 +949,7 @@
             <button id="btn-toggle-promote">成駒</button>
             <button id="btn-add-hand-sente">先手持駒</button>
             <button id="btn-add-hand-gote">後手持駒</button>
+            <button id="btn-auto-gote-hand" class="active">残り後手持駒：自動（玉除外）</button>
             <button id="btn-clear-board" class="danger">盤面クリア</button>
           </div>
 
@@ -1133,6 +1135,56 @@
     };
     const COL_KANJI = ["９", "８", "７", "６", "５", "４", "３", "２", "１"];
     const ROW_KANJI = ["一", "二", "三", "四", "五", "六", "七", "八", "九"];
+
+    // 詰将棋の残り駒自動計算用（玉 OU は例外として除外）
+    const STANDARD_PIECE_COUNTS = {
+      FU: 18,
+      KY: 4,
+      KE: 4,
+      GI: 4,
+      KI: 4,
+      KA: 2,
+      HI: 2
+    };
+    const AUTO_GOTE_ORDER = ["HI", "KA", "KI", "GI", "KE", "KY", "FU"];
+
+    function toBasePieceType(type) {
+      return UNPROMOTE_MAP[type] || type;
+    }
+
+    function computeRemainingGoteHand(board, senteHand) {
+      const used = { FU: 0, KY: 0, KE: 0, GI: 0, KI: 0, KA: 0, HI: 0 };
+
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          const piece = board[r][c];
+          if (!piece) continue;
+          const base = toBasePieceType(piece.type);
+          if (base === "OU") continue; // 玉は例外として除外
+          if (Object.prototype.hasOwnProperty.call(used, base)) {
+            used[base]++;
+          }
+        }
+      }
+
+      (senteHand || []).forEach((type) => {
+        const base = toBasePieceType(type);
+        if (base === "OU") return; // 玉は例外として除外
+        if (Object.prototype.hasOwnProperty.call(used, base)) {
+          used[base]++;
+        }
+      });
+
+      const goteHand = [];
+      AUTO_GOTE_ORDER.forEach((baseType) => {
+        const rem = Math.max(0, (STANDARD_PIECE_COUNTS[baseType] || 0) - (used[baseType] || 0));
+        for (let i = 0; i < rem; i++) {
+          goteHand.push(baseType);
+        }
+      });
+
+      return goteHand;
+    }
 
     function createPieceElement(piece, isBoardFlipped = false) {
       const wrap = document.createElement("div");
@@ -1454,7 +1506,8 @@
     let selectedPalettePiece = "FU";
     let selectedSide = "sente";
     let selectedPromote = false;
-    let handAddTargetSide = null; // null | "sente" | "gote"
+    let autoFillGoteHand = true; // 玉を除外した残り駒を後手持駒へ自動反映
+    let handAddTargetSide = null;
     let activeSelection = null;
     let pendingPromoteMove = null;
 
@@ -1520,11 +1573,24 @@
     const btnTogglePromote = document.getElementById("btn-toggle-promote");
     const btnAddHandSente = document.getElementById("btn-add-hand-sente");
     const btnAddHandGote = document.getElementById("btn-add-hand-gote");
+    const btnAutoGoteHand = document.getElementById("btn-auto-gote-hand");
     const promoteChoiceBox = document.getElementById("promote-choice-box");
     const promoteChoiceLabel = document.getElementById("promote-choice-label");
     const tsumeInfoMsgEl = document.getElementById("tsume-info-msg");
     const tsumeErrorMsgEl = document.getElementById("tsume-error-msg");
     const jsonFileInput = document.getElementById("json-file-input");
+
+    function syncAutoGoteButtonUI() {
+      btnAutoGoteHand.classList.toggle("active", autoFillGoteHand);
+      btnAutoGoteHand.textContent = autoFillGoteHand
+        ? "残り後手持駒：自動（玉除外）"
+        : "残り後手持駒：手動";
+    }
+
+    function applyAutoGoteHandIfNeeded() {
+      if (!autoFillGoteHand || isRecordingMoves) return;
+      draftHands.gote = computeRemainingGoteHand(draftBoard, draftHands.sente);
+    }
 
     function resetPromoteState() {
       selectedPromote = false;
@@ -1790,6 +1856,7 @@
           const finalType = selectedPromote ? (PROMOTE_MAP[selectedPalettePiece] || selectedPalettePiece) : selectedPalettePiece;
           draftBoard[r][c] = { type: finalType, side: selectedSide };
         }
+        applyAutoGoteHandIfNeeded();
         render();
         return;
       }
@@ -1873,6 +1940,12 @@
         const idx = draftHands[side].indexOf(pieceType);
         if (idx !== -1) {
           draftHands[side].splice(idx, 1);
+          if (side === "gote") {
+            autoFillGoteHand = false;
+            syncAutoGoteButtonUI();
+          } else {
+            applyAutoGoteHandIfNeeded();
+          }
           render();
         }
         return;
@@ -2214,6 +2287,7 @@
           gote: [...(problemToEdit.initialBoard.hands?.gote || [])]
         };
         draftMoves = (problemToEdit.moves || []).map(m => ({ ...m }));
+        autoFillGoteHand = false;
       } else {
         editingTargetId = null;
         editorHeading.textContent = "新規問題の登録";
@@ -2222,7 +2296,10 @@
         draftBoard = createEmptyBoard();
         draftHands = { sente: [], gote: [] };
         draftMoves = [];
+        autoFillGoteHand = true;
+        applyAutoGoteHandIfNeeded();
       }
+      syncAutoGoteButtonUI();
       draftRecordStates = [];
       render();
     }
@@ -2287,6 +2364,12 @@
           initPalette();
           if (handAddTargetSide && !isRecordingMoves && !pendingPromoteMove) {
             draftHands[handAddTargetSide].push(selectedPalettePiece);
+            if (handAddTargetSide === "sente") {
+              applyAutoGoteHandIfNeeded();
+            } else {
+              autoFillGoteHand = false;
+              syncAutoGoteButtonUI();
+            }
             render();
           }
         });
@@ -2777,12 +2860,22 @@
       if (isRecordingMoves || pendingPromoteMove) return;
       setHandAddTargetSide("gote");
     });
+    btnAutoGoteHand.addEventListener("click", () => {
+      if (isRecordingMoves || pendingPromoteMove) return;
+      autoFillGoteHand = !autoFillGoteHand;
+      syncAutoGoteButtonUI();
+      if (autoFillGoteHand) {
+        applyAutoGoteHandIfNeeded();
+      }
+      render();
+    });
     document.getElementById("btn-clear-board").addEventListener("click", () => {
       if (isRecordingMoves || pendingPromoteMove) return;
       clearHandAddTargetSide();
       draftBoard = createEmptyBoard();
       draftHands = { sente: [], gote: [] };
       draftMoves = [];
+      applyAutoGoteHandIfNeeded();
       render();
     });
 
@@ -2912,6 +3005,7 @@
     });
 
     initPalette();
+    syncAutoGoteButtonUI();
     applyModeLayout();
     const initialSample = savedKifus[0] || null;
     kifTextarea.value = initialSample ? initialSample.kifText : SAMPLE_KIF;
