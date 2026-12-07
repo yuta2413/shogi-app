@@ -309,7 +309,9 @@
       color: #b81d13;
       border-color: #e3a7a2;
     }
-    #btn-toggle-promote.active {
+    #btn-toggle-promote.active,
+    #btn-add-hand-sente.active,
+    #btn-add-hand-gote.active {
       background: #3b6e8c;
       color: #fff;
       border-color: #2c546b;
@@ -944,8 +946,8 @@
           <div class="editor-row">
             <button id="btn-toggle-side">向き：先手(☗)</button>
             <button id="btn-toggle-promote">成駒</button>
-            <button id="btn-add-hand-sente">＋先手持駒</button>
-            <button id="btn-add-hand-gote">＋後手持駒</button>
+            <button id="btn-add-hand-sente">先手持駒</button>
+            <button id="btn-add-hand-gote">後手持駒</button>
             <button id="btn-clear-board" class="danger">盤面クリア</button>
           </div>
 
@@ -1452,6 +1454,7 @@
     let selectedPalettePiece = "FU";
     let selectedSide = "sente";
     let selectedPromote = false;
+    let handAddTargetSide = null; // null | "sente" | "gote"
     let activeSelection = null;
     let pendingPromoteMove = null;
 
@@ -1515,6 +1518,8 @@
     const probMemoInput = document.getElementById("prob-memo");
     const piecePaletteEl = document.getElementById("piece-palette");
     const btnTogglePromote = document.getElementById("btn-toggle-promote");
+    const btnAddHandSente = document.getElementById("btn-add-hand-sente");
+    const btnAddHandGote = document.getElementById("btn-add-hand-gote");
     const promoteChoiceBox = document.getElementById("promote-choice-box");
     const promoteChoiceLabel = document.getElementById("promote-choice-label");
     const tsumeInfoMsgEl = document.getElementById("tsume-info-msg");
@@ -1524,6 +1529,21 @@
     function resetPromoteState() {
       selectedPromote = false;
       btnTogglePromote.classList.remove("active");
+    }
+
+    function syncHandAddButtonsUI() {
+      btnAddHandSente.classList.toggle("active", handAddTargetSide === "sente");
+      btnAddHandGote.classList.toggle("active", handAddTargetSide === "gote");
+    }
+
+    function setHandAddTargetSide(side) {
+      handAddTargetSide = (handAddTargetSide === side) ? null : side;
+      syncHandAddButtonsUI();
+    }
+
+    function clearHandAddTargetSide() {
+      handAddTargetSide = null;
+      syncHandAddButtonsUI();
     }
 
     function updatePromoteChoiceUI() {
@@ -2135,6 +2155,7 @@
       activeSelection = null;
       pendingPromoteMove = null;
       resetPromoteState();
+      clearHandAddTargetSide();
       updatePromoteChoiceUI();
       isTsumeAnswerRevealed = false;
       tsumeEditor.classList.add("hidden");
@@ -2153,6 +2174,7 @@
       activeSelection = null;
       pendingPromoteMove = null;
       resetPromoteState();
+      clearHandAddTargetSide();
       updatePromoteChoiceUI();
       isTsumeAnswerRevealed = false;
       tsumeEditor.classList.add("hidden");
@@ -2171,6 +2193,7 @@
       activeSelection = null;
       pendingPromoteMove = null;
       resetPromoteState();
+      clearHandAddTargetSide();
       updatePromoteChoiceUI();
       tsumeEditor.classList.remove("hidden");
       recordStatusBadge.textContent = "配置モード";
@@ -2262,6 +2285,10 @@
         btn.addEventListener("click", () => {
           selectedPalettePiece = type;
           initPalette();
+          if (handAddTargetSide && !isRecordingMoves && !pendingPromoteMove) {
+            draftHands[handAddTargetSide].push(selectedPalettePiece);
+            render();
+          }
         });
         piecePaletteEl.appendChild(btn);
       });
@@ -2331,6 +2358,7 @@
       activeSelection = null;
       pendingPromoteMove = null;
       resetPromoteState();
+      clearHandAddTargetSide();
       updatePromoteChoiceUI();
       tsumeEditor.classList.add("hidden");
       tabKifu.classList.add("active");
@@ -2692,6 +2720,7 @@
       activeSelection = null;
       pendingPromoteMove = null;
       resetPromoteState();
+      clearHandAddTargetSide();
       updatePromoteChoiceUI();
       tsumeEditor.classList.add("hidden");
       tsumeErrorMsgEl.textContent = "";
@@ -2740,18 +2769,17 @@
       selectedPromote = !selectedPromote;
       e.target.classList.toggle("active", selectedPromote);
     });
-    document.getElementById("btn-add-hand-sente").addEventListener("click", () => {
+    btnAddHandSente.addEventListener("click", () => {
       if (isRecordingMoves || pendingPromoteMove) return;
-      draftHands.sente.push(selectedPalettePiece);
-      render();
+      setHandAddTargetSide("sente");
     });
-    document.getElementById("btn-add-hand-gote").addEventListener("click", () => {
+    btnAddHandGote.addEventListener("click", () => {
       if (isRecordingMoves || pendingPromoteMove) return;
-      draftHands.gote.push(selectedPalettePiece);
-      render();
+      setHandAddTargetSide("gote");
     });
     document.getElementById("btn-clear-board").addEventListener("click", () => {
       if (isRecordingMoves || pendingPromoteMove) return;
+      clearHandAddTargetSide();
       draftBoard = createEmptyBoard();
       draftHands = { sente: [], gote: [] };
       draftMoves = [];
@@ -2761,6 +2789,7 @@
     document.getElementById("btn-toggle-record").addEventListener("click", (e) => {
       activeSelection = null;
       pendingPromoteMove = null;
+      clearHandAddTargetSide();
       updatePromoteChoiceUI();
       if (!isRecordingMoves) {
         isRecordingMoves = true;
@@ -2807,6 +2836,7 @@
       activeSelection = null;
       pendingPromoteMove = null;
       resetPromoteState();
+      clearHandAddTargetSide();
       updatePromoteChoiceUI();
       tsumeEditor.classList.add("hidden");
       tsumeErrorMsgEl.textContent = "";
