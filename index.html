@@ -545,7 +545,7 @@
     .selector-label {
       font-size: 0.84rem;
       font-weight: bold;
-      min-width: 64px;
+      min-width: 76px;
     }
     .selector-row select {
       flex: 1 1 140px;
@@ -940,7 +940,7 @@
           </div>
 
           <div class="save-bar">
-            <input type="text" id="kifu-title-input" placeholder="棋譜タイトル（例：角換わり 第1局）" />
+            <input type="text" id="kifu-title-input" placeholder="棋譜タイトル（例：5手爆弾 第1局）" />
             <button id="btn-save-kifu" class="accent">棋譜を保存</button>
             <button id="btn-open-kifu-modal" class="primary">保存一覧を開く</button>
           </div>
@@ -1003,10 +1003,10 @@
 
         <div class="selector-group">
           <div class="selector-row">
-            <span class="selector-label">本を選択：</span>
+            <span class="selector-label">フォルダを選択：</span>
             <select id="book-select"></select>
-            <button id="btn-new-book" class="accent">＋ 新しい本</button>
-            <button id="btn-rename-book">本名変更</button>
+            <button id="btn-new-book" class="accent">＋ 新しいフォルダ</button>
+            <button id="btn-rename-book">名前変更</button>
             <button id="btn-delete-book" class="danger">削除</button>
           </div>
           <div class="selector-row">
@@ -1022,11 +1022,11 @@
           </div>
         </div>
 
-        <!-- 解けた／未解決ステータス＆復習メモ -->
+        <!-- マーク状態＆復習メモ -->
         <div class="review-card" id="review-card">
           <div class="review-status-row">
-            <span id="problem-status-badge" class="status-pill unsolved">⬜ 未解決（要復習）</span>
-            <button id="btn-toggle-solved">✅ 解けたにする</button>
+            <span id="problem-status-badge" class="status-pill unsolved">⬜ 未マーク</span>
+            <button id="btn-toggle-solved">✅ マークする</button>
           </div>
           <div class="memo-edit-row">
             <input type="text" id="quick-problem-memo" placeholder="復習メモ（例：初手の捨て駒が盲点だった）" />
@@ -1037,11 +1037,11 @@
         <div class="info-msg" id="tsume-info-msg"></div>
         <div class="error-msg" id="tsume-error-msg"></div>
 
-        <!-- 控えめなバックアップ折りたたみ（本単位JSON） -->
+        <!-- 控えめなバックアップ折りたたみ（フォルダ単位JSON） -->
         <details class="backup-details">
-          <summary>バックアップ・端末移行用（選択中の本をJSON書き出し／読み込み）</summary>
+          <summary>バックアップ・端末移行用（選択中のフォルダをJSON書き出し／読み込み）</summary>
           <div class="input-buttons" style="margin-top:8px;">
-            <button id="btn-export-book-json">選択中の本をJSON書き出し</button>
+            <button id="btn-export-book-json">選択中のフォルダをJSON書き出し</button>
             <button id="btn-import-json-trigger">JSON読み込み</button>
             <input type="file" id="json-file-input" accept=".json,application/json" class="hidden" />
           </div>
@@ -1050,7 +1050,7 @@
     </div>
   </div>
 
-  <!-- 別画面：保存した棋譜一覧モーダル -->
+  <!-- 別画面：保存棋譜一覧モーダル -->
   <div id="kifu-modal" class="modal-backdrop hidden">
     <div class="modal-window">
       <div class="modal-header">
@@ -1093,52 +1093,101 @@
   </div>
 
   <script>
-    const SAMPLE_KIF = `手数----指手---------消費時間--
-   1 ７六歩(77)
-   2 ３四歩(33)
-   3 ２二角成(88)
-   4 同 銀(31)
-   5 ４五角打
-   6 ３二金(41)
-   7 ６三角成(45)
-   8 ６二銀(71)
-   9 ５四馬(63)`;
+    const SAMPLE_KIF = `手合割：平手
+先手：
+後手：
+手数----指手---------消費時間--
+   1 ２六歩(27)        ( 0:00/00:00:00)
+   2 ８四歩(83)        ( 0:00/00:00:00)
+   3 ２五歩(26)        ( 0:00/00:00:00)
+   4 ８五歩(84)        ( 0:00/00:00:00)
+   5 ２四歩(25)        ( 0:00/00:00:00)
+   6 同 歩(23)        ( 0:00/00:00:00)
+   7 同 飛(28)        ( 0:00/00:00:00)
+   8 ８六歩(85)        ( 0:00/00:00:00)
+   9 同 歩(87)        ( 0:00/00:00:00)
+  10 ８七歩打           ( 0:00/00:00:00)
+  11 ２三歩打           ( 0:00/00:00:00)
+  12 ８八歩成(87)       ( 0:00/00:00:00)
+  13 同 銀(79)        ( 0:00/00:00:00)
+  14 ３五角打           ( 0:00/00:00:00)
+  15 ２五飛(24)        ( 0:00/00:00:00)
+  16 ５七角成(35)       ( 0:00/00:00:00)`;
 
-    const SAVED_KIFU_KEY = "shogi_saved_kifus_v2";
-    const TSUME_BOOKS_KEY = "shogi_tsume_books_v2";
+    const SAMPLE_KIFU_TITLE = "サンプル棋譜（5手爆弾 16手）";
+
+    const SAVED_KIFU_KEY = "shogi_saved_kifus_v4";
+    const TSUME_BOOKS_KEY = "shogi_tsume_books_v4";
 
     const DEFAULT_SAVED_KIFUS = [
       {
         id: "kifu-sample-1",
-        title: "サンプル棋譜（角換わり序盤）",
+        title: SAMPLE_KIFU_TITLE,
         kifText: SAMPLE_KIF,
         playCount: 0,
-        memo: "2二角成〜4五角打の筋を確認",
+        memo: "2四歩〜3五角打〜5七角成の変化を確認",
         savedAt: "初期サンプル"
       }
     ];
 
     const DEFAULT_TSUME_BOOKS = [
       {
-        id: "book-sample-3te",
-        title: "サンプル3手詰の本",
+        id: "book-sample-11te",
+        title: "サンプル詰将棋フォルダ",
         problems: [
           {
             id: "prob-1",
-            title: "第1問（3手詰）",
+            title: "第1問（11手詰）",
             solved: false,
-            memo: "頭に金・飛車＋角の連携をイメージ",
+            memo: "7四桂打〜9三香打からの寄せ筋を確認",
             initialBoard: (() => {
               const b = Array.from({ length: 9 }, () => Array(9).fill(null));
-              b[0][8] = { type: "OU", side: "gote" };
-              b[2][8] = { type: "FU", side: "sente" };
-              b[2][7] = { type: "KI", side: "sente" };
-              return { board: b, hands: { sente: ["HI", "KA"], gote: [] } };
+              // 一段目（r=0）: 9一香(後手), 8一桂(後手), 6一銀(後手)
+              b[0][0] = { type: "KY", side: "gote" };
+              b[0][1] = { type: "KE", side: "gote" };
+              b[0][3] = { type: "GI", side: "gote" };
+              // 二段目（r=1）: 8二玉(後手)
+              b[1][1] = { type: "OU", side: "gote" };
+              // 三段目（r=2）: 8三歩(後手), 7三歩(後手), 6三歩(後手)
+              b[2][1] = { type: "FU", side: "gote" };
+              b[2][2] = { type: "FU", side: "gote" };
+              b[2][3] = { type: "FU", side: "gote" };
+              // 四段目（r=3）: 9四歩(後手)
+              b[3][0] = { type: "FU", side: "gote" };
+              // 五段目（r=4）: 5五角(先手)
+              b[4][4] = { type: "KA", side: "sente" };
+              // 六段目（r=5）: 9六歩(先手), 7六歩(先手)
+              b[5][0] = { type: "FU", side: "sente" };
+              b[5][2] = { type: "FU", side: "sente" };
+
+              return {
+                board: b,
+                hands: {
+                  sente: ["KI", "GI", "KE", "KY"],
+                  gote: [
+                    "HI", "HI", "KA",
+                    "KI", "KI", "KI",
+                    "GI", "GI",
+                    "KE", "KE",
+                    "KY", "KY",
+                    "FU", "FU", "FU", "FU", "FU", "FU",
+                    "FU", "FU", "FU", "FU", "FU", "FU"
+                  ]
+                }
+              };
             })(),
             moves: [
-              { from: "hand", to: { r: 1, c: 8 }, pieceType: "HI", side: "sente", promote: false, label: "☗１二飛打" },
-              { from: { r: 0, c: 8 }, to: { r: 1, c: 8 }, pieceType: "OU", side: "gote", promote: false, label: "☖１二玉" },
-              { from: { r: 2, c: 7 }, to: { r: 1, c: 8 }, pieceType: "KI", side: "sente", promote: false, label: "☗１二金" }
+              { from: "hand", to: { r: 3, c: 2 }, pieceType: "KE", side: "sente", promote: false, label: "☗７四桂打" },
+              { from: { r: 1, c: 1 }, to: { r: 1, c: 0 }, pieceType: "OU", side: "gote", promote: false, label: "☖９二玉" },
+              { from: "hand", to: { r: 2, c: 0 }, pieceType: "KY", side: "sente", promote: false, label: "☗９三香打" },
+              { from: { r: 1, c: 0 }, to: { r: 2, c: 0 }, pieceType: "OU", side: "gote", promote: false, label: "☖９三玉" },
+              { from: "hand", to: { r: 1, c: 1 }, pieceType: "GI", side: "sente", promote: false, label: "☗８二銀打" },
+              { from: { r: 2, c: 0 }, to: { r: 1, c: 0 }, pieceType: "OU", side: "gote", promote: false, label: "☖９二玉" },
+              { from: { r: 1, c: 1 }, to: { r: 0, c: 1 }, pieceType: "GI", side: "sente", promote: false, label: "☗８一銀" },
+              { from: { r: 1, c: 0 }, to: { r: 2, c: 0 }, pieceType: "OU", side: "gote", promote: false, label: "☖９三玉" },
+              { from: "hand", to: { r: 4, c: 1 }, pieceType: "KE", side: "sente", promote: false, label: "☗８五桂打" },
+              { from: { r: 2, c: 0 }, to: { r: 3, c: 1 }, pieceType: "OU", side: "gote", promote: false, label: "☖８四玉" },
+              { from: "hand", to: { r: 4, c: 2 }, pieceType: "KI", side: "sente", promote: false, label: "☗７五金打" }
             ]
           }
         ]
@@ -1474,7 +1523,7 @@
 
     function loadSavedKifus() {
       try {
-        const raw = localStorage.getItem(SAVED_KIFU_KEY) || localStorage.getItem("shogi_saved_kifus_v1");
+        const raw = localStorage.getItem(SAVED_KIFU_KEY);
         if (!raw) return [...DEFAULT_SAVED_KIFUS];
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed) || parsed.length === 0) return [...DEFAULT_SAVED_KIFUS];
@@ -1490,7 +1539,7 @@
 
     function loadTsumeBooks() {
       try {
-        const raw = localStorage.getItem(TSUME_BOOKS_KEY) || localStorage.getItem("shogi_tsume_books_v1");
+        const raw = localStorage.getItem(TSUME_BOOKS_KEY);
         if (!raw) return JSON.parse(JSON.stringify(DEFAULT_TSUME_BOOKS));
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed.books) && parsed.books.length > 0) {
@@ -1507,7 +1556,7 @@
 
     function saveTsumeBooks(books) {
       localStorage.setItem(TSUME_BOOKS_KEY, JSON.stringify({
-        version: 3,
+        version: 4,
         updatedAt: new Date().toISOString(),
         books
       }));
@@ -1931,7 +1980,6 @@
         const existing = draftBoard[r][c];
         const canPromoteSelected = Boolean(PROMOTE_MAP[selectedPalettePiece]);
 
-        // 「金」「玉」は従来の「配置 → 再タップで削除」
         if (!canPromoteSelected) {
           draftBoard[r][c] = existing ? null : { type: selectedPalettePiece, side: selectedSide };
           applyAutoGoteHandIfNeeded();
@@ -1939,8 +1987,6 @@
           return;
         }
 
-        // 成れる駒（歩・香・桂・銀・角・飛）の通常タップ配置：
-        // 空きマス → 不成で配置 / 不成の自駒 → 成駒に変更 / 成駒の自駒 → 削除
         if (!existing) {
           draftBoard[r][c] = { type: selectedPalettePiece, side: selectedSide };
         } else if (existing.side === selectedSide && existing.type === selectedPalettePiece) {
@@ -2241,7 +2287,7 @@
         const solvedCnt = probs.filter(p => p.solved).length;
         const opt = document.createElement("option");
         opt.value = b.id;
-        opt.textContent = `${b.title} (${solvedCnt}/${probs.length}問クリア)`;
+        opt.textContent = `${b.title} (${solvedCnt}/${probs.length}問マーク)`;
         if (b.id === currentBookId) opt.selected = true;
         bookSelect.appendChild(opt);
       });
@@ -2282,13 +2328,13 @@
       }
       reviewCard.classList.remove("hidden");
       if (problem.solved) {
-        problemStatusBadge.textContent = "✅ 解けた（クリア済み）";
+        problemStatusBadge.textContent = "✅ マーク済み";
         problemStatusBadge.className = "status-pill solved";
-        btnToggleSolved.textContent = "⬜ 未解決に戻す";
+        btnToggleSolved.textContent = "マークを外す";
       } else {
-        problemStatusBadge.textContent = "⬜ 未解決（要復習）";
+        problemStatusBadge.textContent = "⬜ 未マーク";
         problemStatusBadge.className = "status-pill unsolved";
-        btnToggleSolved.textContent = "✅ 解けたにする";
+        btnToggleSolved.textContent = "マークする";
       }
       quickProblemMemo.value = problem.memo || "";
     }
@@ -2647,7 +2693,7 @@
       fileNameLabel.textContent = "選択されていません（UTF-8 / Shift-JIS 自動対応）";
       const sampleItem = savedKifus.find(k => k.id === "kifu-sample-1") || null;
       kifTextarea.value = SAMPLE_KIF;
-      loadKifData(SAMPLE_KIF, "サンプル棋譜", sampleItem);
+      loadKifData(SAMPLE_KIF, SAMPLE_KIFU_TITLE, sampleItem);
     });
 
     document.getElementById("btn-save-kifu").addEventListener("click", () => {
@@ -2861,7 +2907,7 @@
     });
 
     document.getElementById("btn-new-book").addEventListener("click", () => {
-      const name = prompt("新しい本のタイトルを入力してください：", `詰将棋の本 ${tsumeBooks.length + 1}`);
+      const name = prompt("新しいフォルダ名を入力してください：", `詰将棋フォルダ ${tsumeBooks.length + 1}`);
       if (!name || !name.trim()) return;
       const newBook = {
         id: "book-" + Date.now(),
@@ -2871,18 +2917,18 @@
       tsumeBooks.push(newBook);
       saveTsumeBooks(tsumeBooks);
       selectBook(newBook.id);
-      tsumeInfoMsgEl.textContent = `本「${newBook.title}」を作成しました。「＋ 新規問題」から問題を追加できます。`;
+      tsumeInfoMsgEl.textContent = `フォルダ「${newBook.title}」を作成しました。「＋ 新規問題」から問題を追加できます。`;
     });
 
     document.getElementById("btn-rename-book").addEventListener("click", () => {
       const book = getCurrentBook();
       if (!book) return;
-      const name = prompt("本のタイトルを変更：", book.title);
+      const name = prompt("フォルダ名を変更：", book.title);
       if (!name || !name.trim()) return;
       book.title = name.trim();
       saveTsumeBooks(tsumeBooks);
       refreshBookAndProblemSelectors();
-      tsumeInfoMsgEl.textContent = `本名を「${book.title}」に変更しました。`;
+      tsumeInfoMsgEl.textContent = `フォルダ名を「${book.title}」に変更しました。`;
     });
 
     document.getElementById("btn-delete-book").addEventListener("click", () => {
@@ -2890,8 +2936,8 @@
       if (!book) return;
       const probCount = (book.problems || []).length;
       const msg = probCount > 0
-        ? `本「${book.title}」（全${probCount}問）を削除しますか？`
-        : `本「${book.title}」を削除しますか？`;
+        ? `フォルダ「${book.title}」（全${probCount}問）を削除しますか？`
+        : `フォルダ「${book.title}」を削除しますか？`;
       if (!confirm(msg)) return;
 
       stopAutoPlay();
@@ -2917,7 +2963,7 @@
       saveTsumeBooks(tsumeBooks);
       refreshBookAndProblemSelectors();
       render();
-      tsumeInfoMsgEl.textContent = `本「${deletedTitle}」を削除しました。`;
+      tsumeInfoMsgEl.textContent = `フォルダ「${deletedTitle}」を削除しました。`;
     });
 
     document.getElementById("btn-new-problem").addEventListener("click", () => openEditor(null));
@@ -3026,7 +3072,7 @@
     document.getElementById("btn-export-book-json").addEventListener("click", async () => {
       const book = getCurrentBook();
       if (!book) return;
-      const safeFileName = (book.title || "tsume_book").replace(/[\\/:*?"<>|]/g, "_") + ".json";
+      const safeFileName = (book.title || "tsume_folder").replace(/[\\/:*?"<>|]/g, "_") + ".json";
       const payload = {
         type: "tsume_book_v1",
         exportedAt: new Date().toISOString(),
@@ -3034,7 +3080,7 @@
       };
       const savedName = await exportJsonWithPicker(JSON.stringify(payload, null, 2), safeFileName);
       if (savedName) {
-        tsumeInfoMsgEl.textContent = `「${book.title}」を ${savedName} として書き出しました。`;
+        tsumeInfoMsgEl.textContent = `フォルダ「${book.title}」を ${savedName} として書き出しました。`;
       }
     });
 
@@ -3063,13 +3109,13 @@
             else tsumeBooks.push(incomingBook);
             saveTsumeBooks(tsumeBooks);
             selectBook(incomingBook.id);
-            tsumeInfoMsgEl.textContent = `本「${incomingBook.title}」（${incomingBook.problems.length}問）を読み込みました。`;
+            tsumeInfoMsgEl.textContent = `フォルダ「${incomingBook.title}」（${incomingBook.problems.length}問）を読み込みました。`;
             return;
           }
 
           const importedProbs = Array.isArray(parsed) ? parsed : parsed.problems;
           if (Array.isArray(importedProbs) && importedProbs.length > 0) {
-            const bookTitle = file.name.replace(/\.json$/i, "") || "読み込み本";
+            const bookTitle = file.name.replace(/\.json$/i, "") || "読み込みフォルダ";
             const newBook = {
               id: "book-" + Date.now(),
               title: bookTitle,
@@ -3078,7 +3124,7 @@
             tsumeBooks.push(newBook);
             saveTsumeBooks(tsumeBooks);
             selectBook(newBook.id);
-            tsumeInfoMsgEl.textContent = `「${bookTitle}」として${importedProbs.length}問を読み込みました。`;
+            tsumeInfoMsgEl.textContent = `フォルダ「${bookTitle}」として${importedProbs.length}問を読み込みました。`;
             return;
           }
 
@@ -3096,7 +3142,7 @@
     applyModeLayout();
     const initialSample = savedKifus[0] || null;
     kifTextarea.value = initialSample ? initialSample.kifText : SAMPLE_KIF;
-    loadKifData(kifTextarea.value, initialSample ? initialSample.title : "サンプル棋譜", initialSample);
+    loadKifData(kifTextarea.value, initialSample ? initialSample.title : SAMPLE_KIFU_TITLE, initialSample);
     refreshBookAndProblemSelectors();
     render();
   </script>
