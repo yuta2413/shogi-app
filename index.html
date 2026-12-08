@@ -200,27 +200,27 @@
       box-shadow: inset 0 0 0 2px #d97706;
     }
 
-    /* 駒のすぐ下に横並びで表示する 成・不成 ポップアップ（文字のみ） */
+    /* 移動先のマスにかぶせ、「成・不成」の間がマス中心に来るポップアップ（文字のみ） */
     .promote-popup {
       position: absolute;
       z-index: 30;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 4px 6px;
-      background: #fffdf8;
+      gap: 6px;
+      padding: 6px 8px;
+      background: rgba(255, 253, 248, 0.97);
       border: 1.5px solid #6e471b;
-      border-radius: 6px;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
-      transform: translateX(-50%);
+      border-radius: 8px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+      transform: translateY(-50%);
       white-space: nowrap;
     }
     .promote-popup button {
-      padding: 4px 10px;
-      font-size: 0.84rem;
+      padding: 7px 14px;
+      font-size: 1rem;
       font-weight: bold;
-      line-height: 1.2;
-      border-radius: 4px;
+      line-height: 1.25;
+      border-radius: 6px;
       cursor: pointer;
     }
     .promote-popup .btn-pop-promote {
@@ -234,8 +234,8 @@
       border: 1px solid #8c6239;
     }
     .promote-popup .btn-pop-cancel {
-      padding: 4px 6px;
-      font-size: 0.76rem;
+      padding: 6px 8px;
+      font-size: 0.88rem;
       background: transparent;
       color: #6b5b47;
       border: none;
@@ -867,7 +867,7 @@
           <div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div><div>七</div><div>八</div><div>九</div>
         </div>
 
-        <!-- 成ろうとしている駒のすぐ下に横並びで表示するポップアップ（文字のみ） -->
+        <!-- 移動先のマスにかぶせ、「成・不成」の間がマス中心に来るポップアップ（文字のみ） -->
         <div id="promote-popup" class="promote-popup hidden" role="dialog" aria-label="成・不成の選択">
           <button id="btn-choice-promote" type="button" class="btn-pop-promote">成</button>
           <button id="btn-choice-nopromote" type="button" class="btn-pop-nopromote">不成</button>
@@ -914,10 +914,10 @@
         <button id="btn-next-problem">次の問題 ▶</button>
       </div>
 
-      <!-- 詰将棋モード用：答え（手順・符号）表示切替 -->
+      <!-- 詰将棋モード用：解答表示切替 -->
       <div class="answer-toggle-bar hidden" id="answer-toggle-bar">
-        <span class="spoiler-hint" id="answer-status-hint">答えは非表示です</span>
-        <button id="btn-toggle-tsume-answer">👁 答え（手順・符号）を表示</button>
+        <span class="spoiler-hint" id="answer-status-hint">解答は非表示です</span>
+        <button id="btn-toggle-tsume-answer">解答を表示</button>
       </div>
 
       <div class="kifu-list" id="kifu-list"></div>
@@ -1559,6 +1559,8 @@
     const bottomHandListEl = document.getElementById("bottom-hand-list");
 
     const promotePopupEl = document.getElementById("promote-popup");
+    const btnChoicePromoteEl = document.getElementById("btn-choice-promote");
+    const btnChoiceNoPromoteEl = document.getElementById("btn-choice-nopromote");
 
     const counterEl = document.getElementById("move-counter");
     const moveTextEl = document.getElementById("current-move-text");
@@ -1648,34 +1650,33 @@
       const cellRect = cellEl.getBoundingClientRect();
       if (wrapperRect.width === 0 || cellRect.width === 0) return;
 
-      const centerX = (cellRect.left - wrapperRect.left) + cellRect.width / 2;
-      const belowY = (cellRect.bottom - wrapperRect.top) + 4;
+      const cellCenterX = (cellRect.left - wrapperRect.left) + cellRect.width / 2;
+      const cellCenterY = (cellRect.top - wrapperRect.top) + cellRect.height / 2;
 
-      promotePopupEl.style.left = `${centerX}px`;
-      promotePopupEl.style.top = `${belowY}px`;
-      promotePopupEl.style.transform = "translateX(-50%)";
+      promotePopupEl.style.left = `${cellCenterX}px`;
+      promotePopupEl.style.top = `${cellCenterY}px`;
+      promotePopupEl.style.transform = "translate(-50%, -50%)";
 
-      // 盤面枠の左右・下端からはみ出さないように調整
       requestAnimationFrame(() => {
         if (promotePopupEl.classList.contains("hidden")) return;
         const popRect = promotePopupEl.getBoundingClientRect();
+        const pRect = btnChoicePromoteEl.getBoundingClientRect();
+        const npRect = btnChoiceNoPromoteEl.getBoundingClientRect();
         const curWrapperRect = boardWrapperEl.getBoundingClientRect();
+
+        // 「成」と「不成」の間（境界）をマス中心Xに合わせる
+        const boundaryX = (pRect.right + npRect.left) / 2;
+        const boundaryOffsetFromPopLeft = boundaryX - popRect.left;
+        let idealLeft = cellCenterX - boundaryOffsetFromPopLeft;
+
         const pad = 4;
+        const popWidth = popRect.width;
+        const minLeft = pad;
+        const maxLeft = Math.max(pad, curWrapperRect.width - popWidth - pad);
+        idealLeft = Math.min(maxLeft, Math.max(minLeft, idealLeft));
 
-        let dx = 0;
-        if (popRect.left < curWrapperRect.left + pad) {
-          dx = (curWrapperRect.left + pad) - popRect.left;
-        } else if (popRect.right > curWrapperRect.right - pad) {
-          dx = (curWrapperRect.right - pad) - popRect.right;
-        }
-        if (dx !== 0) {
-          promotePopupEl.style.left = `${centerX + dx}px`;
-        }
-
-        if (popRect.bottom > curWrapperRect.bottom - pad) {
-          const aboveY = (cellRect.top - curWrapperRect.top) - popRect.height - 4;
-          promotePopupEl.style.top = `${Math.max(pad, aboveY)}px`;
-        }
+        promotePopupEl.style.left = `${idealLeft}px`;
+        promotePopupEl.style.transform = "translateY(-50%)";
       });
     }
 
@@ -1711,12 +1712,12 @@
       const showAnswer = shouldShowTsumeAnswer();
       if (showAnswer) {
         kifuListEl.classList.remove("hidden");
-        answerStatusHintEl.textContent = isEditing ? "編集中：手順を表示中" : "答えを表示中";
-        btnToggleTsumeAnswer.textContent = "🙈 答え（手順・符号）を隠す";
+        answerStatusHintEl.textContent = isEditing ? "編集中：解答を表示中" : "解答を表示中";
+        btnToggleTsumeAnswer.textContent = "解答を非表示";
       } else {
         kifuListEl.classList.add("hidden");
-        answerStatusHintEl.textContent = "答えは非表示です";
-        btnToggleTsumeAnswer.textContent = "👁 答え（手順・符号）を表示";
+        answerStatusHintEl.textContent = "解答は非表示です";
+        btnToggleTsumeAnswer.textContent = "解答を表示";
       }
     }
 
@@ -1859,7 +1860,7 @@
         moveTextEl.textContent = currentSt ? currentSt.moveText : "開始局面";
       } else {
         counterEl.textContent = `${stepIdx} 手目`;
-        moveTextEl.textContent = stepIdx === 0 ? "問題図（開始局面）" : "（答え非表示）";
+        moveTextEl.textContent = stepIdx === 0 ? "問題図（開始局面）" : "（解答非表示）";
       }
 
       renderMoveList(states, stepIdx);
@@ -2467,7 +2468,7 @@
       }
     }
 
-    document.getElementById("btn-choice-promote").addEventListener("click", (e) => {
+    btnChoicePromoteEl.addEventListener("click", (e) => {
       e.stopPropagation();
       if (!pendingPromoteMove) return;
       const moveObj = { ...pendingPromoteMove, promote: true };
@@ -2475,7 +2476,7 @@
       recordMoveToDraft(moveObj);
     });
 
-    document.getElementById("btn-choice-nopromote").addEventListener("click", (e) => {
+    btnChoiceNoPromoteEl.addEventListener("click", (e) => {
       e.stopPropagation();
       if (!pendingPromoteMove) return;
       const moveObj = { ...pendingPromoteMove, promote: false };
