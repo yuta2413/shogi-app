@@ -354,7 +354,6 @@
       color: #b81d13;
       border-color: #e3a7a2;
     }
-    #btn-toggle-promote.active,
     #btn-add-hand-sente.active,
     #btn-add-hand-gote.active,
     #btn-auto-gote-hand.active {
@@ -977,11 +976,10 @@
             <input type="text" id="prob-memo" placeholder="復習メモ・手筋など（任意）" />
           </div>
 
-          <div style="font-size:0.84rem; font-weight:bold;">1. 駒を並べる（盤面タップで配置／再タップで削除）</div>
+          <div style="font-size:0.84rem; font-weight:bold;">1. 駒を並べる（歩〜飛は再タップで不成→成駒→削除）</div>
           <div class="palette-grid" id="piece-palette"></div>
           <div class="editor-row">
             <button id="btn-toggle-side">向き：先手(☗)</button>
-            <button id="btn-toggle-promote">成駒</button>
             <button id="btn-add-hand-sente">先手持駒</button>
             <button id="btn-add-hand-gote">後手持駒</button>
             <button id="btn-auto-gote-hand" class="active">残り後手持駒：自動（玉除外）</button>
@@ -1152,6 +1150,7 @@
       TO: "と", NY: "杏", NK: "圭", NG: "全", UM: "馬", RY: "龍"
     };
     const PALETTE_PIECES = ["OU", "HI", "KA", "KI", "GI", "KE", "KY", "FU"];
+    const HAND_SORT_ORDER = ["HI", "KA", "KI", "GI", "KE", "KY", "FU"];
     const PROMOTE_MAP = { FU: "TO", KY: "NY", KE: "NK", GI: "NG", KA: "UM", HI: "RY" };
     const UNPROMOTE_MAP = { TO: "FU", NY: "KY", NK: "KE", NG: "GI", UM: "KA", RY: "HI" };
     const KANJI_TO_PIECE = {
@@ -1175,6 +1174,17 @@
 
     function toBasePieceType(type) {
       return UNPROMOTE_MAP[type] || type;
+    }
+
+    function sortHandPieces(handArr) {
+      const rankMap = new Map(HAND_SORT_ORDER.map((t, idx) => [t, idx]));
+      return [...(handArr || [])].sort((a, b) => {
+        const baseA = toBasePieceType(a);
+        const baseB = toBasePieceType(b);
+        const ra = rankMap.has(baseA) ? rankMap.get(baseA) : 999;
+        const rb = rankMap.has(baseB) ? rankMap.get(baseB) : 999;
+        return ra - rb;
+      });
     }
 
     function computeRemainingGoteHand(board, senteHand) {
@@ -1208,7 +1218,7 @@
         }
       });
 
-      return goteHand;
+      return sortHandPieces(goteHand);
     }
 
     function createPieceElement(piece, isBoardFlipped = false) {
@@ -1530,7 +1540,6 @@
     let draftRecordStates = [];
     let selectedPalettePiece = "FU";
     let selectedSide = "sente";
-    let selectedPromote = false;
     let autoFillGoteHand = true;
     let handAddTargetSide = null;
     let activeSelection = null;
@@ -1600,7 +1609,6 @@
     const probTitleInput = document.getElementById("prob-title");
     const probMemoInput = document.getElementById("prob-memo");
     const piecePaletteEl = document.getElementById("piece-palette");
-    const btnTogglePromote = document.getElementById("btn-toggle-promote");
     const btnAddHandSente = document.getElementById("btn-add-hand-sente");
     const btnAddHandGote = document.getElementById("btn-add-hand-gote");
     const btnAutoGoteHand = document.getElementById("btn-auto-gote-hand");
@@ -1618,11 +1626,6 @@
     function applyAutoGoteHandIfNeeded() {
       if (!autoFillGoteHand || isRecordingMoves) return;
       draftHands.gote = computeRemainingGoteHand(draftBoard, draftHands.sente);
-    }
-
-    function resetPromoteState() {
-      selectedPromote = false;
-      btnTogglePromote.classList.remove("active");
     }
 
     function syncHandAddButtonsUI() {
@@ -1871,10 +1874,13 @@
         container.textContent = "なし";
         return;
       }
+      const sortedHand = sortHandPieces(handArr);
       const counts = {};
-      handArr.forEach(t => { counts[t] = (counts[t] || 0) + 1; });
+      sortedHand.forEach(t => { counts[t] = (counts[t] || 0) + 1; });
       container.innerHTML = "";
-      Object.entries(counts).forEach(([type, count]) => {
+      HAND_SORT_ORDER.forEach(type => {
+        const count = counts[type];
+        if (!count) return;
         const badge = document.createElement("span");
         badge.className = "hand-piece";
         if (activeSelection && activeSelection.source === "hand" && activeSelection.side === side && activeSelection.pieceType === type) {
@@ -1923,11 +1929,26 @@
 
       if (!isRecordingMoves) {
         const existing = draftBoard[r][c];
-        if (existing) {
+        const canPromoteSelected = Boolean(PROMOTE_MAP[selectedPalettePiece]);
+
+        // 「金」「玉」は従来の「配置 → 再タップで削除」
+        if (!canPromoteSelected) {
+          draftBoard[r][c] = existing ? null : { type: selectedPalettePiece, side: selectedSide };
+          applyAutoGoteHandIfNeeded();
+          render();
+          return;
+        }
+
+        // 成れる駒（歩・香・桂・銀・角・飛）の通常タップ配置：
+        // 空きマス → 不成で配置 / 不成の自駒 → 成駒に変更 / 成駒の自駒 → 削除
+        if (!existing) {
+          draftBoard[r][c] = { type: selectedPalettePiece, side: selectedSide };
+        } else if (existing.side === selectedSide && existing.type === selectedPalettePiece) {
+          draftBoard[r][c] = { type: PROMOTE_MAP[selectedPalettePiece], side: selectedSide };
+        } else if (existing.side === selectedSide && existing.type === PROMOTE_MAP[selectedPalettePiece]) {
           draftBoard[r][c] = null;
         } else {
-          const finalType = selectedPromote ? (PROMOTE_MAP[selectedPalettePiece] || selectedPalettePiece) : selectedPalettePiece;
-          draftBoard[r][c] = { type: finalType, side: selectedSide };
+          draftBoard[r][c] = null;
         }
         applyAutoGoteHandIfNeeded();
         render();
@@ -2051,6 +2072,7 @@
         if (captured && captured.type !== "OU") {
           const baseType = UNPROMOTE_MAP[captured.type] || captured.type;
           nextState.hands[moveObj.side].push(baseType);
+          nextState.hands[moveObj.side] = sortHandPieces(nextState.hands[moveObj.side]);
         }
         nextState.board[moveObj.from.r][moveObj.from.c] = null;
         const finalType = moveObj.promote ? (PROMOTE_MAP[moving.type] || moving.type) : moving.type;
@@ -2302,7 +2324,6 @@
       isRecordingMoves = false;
       activeSelection = null;
       pendingPromoteMove = null;
-      resetPromoteState();
       clearHandAddTargetSide();
       isTsumeAnswerRevealed = false;
       tsumeEditor.classList.add("hidden");
@@ -2320,7 +2341,6 @@
       isRecordingMoves = false;
       activeSelection = null;
       pendingPromoteMove = null;
-      resetPromoteState();
       clearHandAddTargetSide();
       isTsumeAnswerRevealed = false;
       tsumeEditor.classList.add("hidden");
@@ -2338,7 +2358,6 @@
       isRecordingMoves = false;
       activeSelection = null;
       pendingPromoteMove = null;
-      resetPromoteState();
       clearHandAddTargetSide();
       tsumeEditor.classList.remove("hidden");
       recordStatusBadge.textContent = "配置モード";
@@ -2355,8 +2374,8 @@
         probMemoInput.value = problemToEdit.memo || "";
         draftBoard = cloneBoard(problemToEdit.initialBoard.board);
         draftHands = {
-          sente: [...(problemToEdit.initialBoard.hands?.sente || [])],
-          gote: [...(problemToEdit.initialBoard.hands?.gote || [])]
+          sente: sortHandPieces(problemToEdit.initialBoard.hands?.sente || []),
+          gote: sortHandPieces(problemToEdit.initialBoard.hands?.gote || [])
         };
         draftMoves = (problemToEdit.moves || []).map(m => ({ ...m }));
         autoFillGoteHand = false;
@@ -2391,8 +2410,8 @@
         initialBoard: {
           board: cloneBoard(draftBoard),
           hands: {
-            sente: [...draftHands.sente],
-            gote: [...draftHands.gote]
+            sente: sortHandPieces(draftHands.sente),
+            gote: sortHandPieces(draftHands.gote)
           }
         },
         moves: draftMoves.map(m => ({ ...m }))
@@ -2436,6 +2455,7 @@
           initPalette();
           if (handAddTargetSide && !isRecordingMoves && !pendingPromoteMove) {
             draftHands[handAddTargetSide].push(selectedPalettePiece);
+            draftHands[handAddTargetSide] = sortHandPieces(draftHands[handAddTargetSide]);
             if (handAddTargetSide === "sente") {
               applyAutoGoteHandIfNeeded();
             } else {
@@ -2519,7 +2539,6 @@
       isRecordingMoves = false;
       activeSelection = null;
       pendingPromoteMove = null;
-      resetPromoteState();
       clearHandAddTargetSide();
       tsumeEditor.classList.add("hidden");
       tabKifu.classList.add("active");
@@ -2880,7 +2899,6 @@
       isRecordingMoves = false;
       activeSelection = null;
       pendingPromoteMove = null;
-      resetPromoteState();
       clearHandAddTargetSide();
       tsumeEditor.classList.add("hidden");
       tsumeErrorMsgEl.textContent = "";
@@ -2924,10 +2942,6 @@
     document.getElementById("btn-toggle-side").addEventListener("click", (e) => {
       selectedSide = selectedSide === "sente" ? "gote" : "sente";
       e.target.textContent = selectedSide === "sente" ? "向き：先手(☗)" : "向き：後手(☖)";
-    });
-    btnTogglePromote.addEventListener("click", (e) => {
-      selectedPromote = !selectedPromote;
-      e.target.classList.toggle("active", selectedPromote);
     });
     btnAddHandSente.addEventListener("click", () => {
       if (isRecordingMoves || pendingPromoteMove) return;
@@ -3003,7 +3017,6 @@
       isRecordingMoves = false;
       activeSelection = null;
       pendingPromoteMove = null;
-      resetPromoteState();
       clearHandAddTargetSide();
       tsumeEditor.classList.add("hidden");
       tsumeErrorMsgEl.textContent = "";
