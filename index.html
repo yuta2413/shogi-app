@@ -3,7 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>個人用 棋譜並べ&amp;詰将棋</title>
+  <title>棋譜並べ&詰将棋</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <meta name="theme-color" content="#3b6e8c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="棋譜並べ&詰将棋" />
   <style>
     * {
       box-sizing: border-box;
@@ -3145,6 +3152,13 @@
     loadKifData(kifTextarea.value, initialSample ? initialSample.title : SAMPLE_KIFU_TITLE, initialSample);
     refreshBookAndProblemSelectors();
     render();
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch((err) => {
+          console.warn("Service Worker registration failed:", err);
+        });
+      });
+    }
   </script>
 </body>
 </html>
