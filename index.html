@@ -486,7 +486,7 @@
     .file-upload-box {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 8px;
       background: #f0f5f8;
       border: 1px dashed #3b6e8c;
       border-radius: 6px;
@@ -499,6 +499,14 @@
     .file-name-label {
       font-size: 0.8rem;
       color: #555;
+    }
+    .bulk-import-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 6px;
+      border-top: 1px solid #d5e2ea;
     }
     textarea {
       width: 100%;
@@ -953,9 +961,15 @@
           </div>
 
           <div class="file-upload-box">
-            <label for="kif-file-input" style="font-weight:bold; font-size:0.88rem;">📁 KIFファイルを選択して読み込む：</label>
+            <label for="kif-file-input" style="font-weight:bold; font-size:0.88rem;">📁 KIFファイルを選択して読み込む（1件表示）：</label>
             <input type="file" id="kif-file-input" accept=".kif,.kifu,.txt" />
             <div class="file-name-label" id="file-name-label">選択されていません（UTF-8 / Shift-JIS 自動対応）</div>
+
+            <div class="bulk-import-row">
+              <button type="button" id="btn-bulk-kif-trigger" class="accent">📚 複数KIFをまとめて保存</button>
+              <input type="file" id="kif-bulk-file-input" accept=".kif,.kifu,.txt" multiple class="hidden" />
+              <span class="file-name-label" id="bulk-kif-status">複数選択して保存一覧へ一括追加</span>
+            </div>
           </div>
 
           <label for="kif-textarea" style="font-weight:bold; font-size:0.88rem;">または、テキストを直接貼り付け：</label>
@@ -1440,6 +1454,25 @@
       return history;
     }
 
+    async function decodeKifArrayBuffer(buffer) {
+      try {
+        return new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+      } catch {
+        return new TextDecoder("shift-jis").decode(buffer);
+      }
+    }
+
+    function deriveTitleFromFilename(filename) {
+      const baseName = filename.replace(/\.(kif|kifu|txt)$/i, "");
+      const parts = baseName.split("_");
+      if (parts.length >= 4 && /^\d{8}$/.test(parts[0])) {
+        const opening = parts[2] || "";
+        const players = parts.slice(3).join("_");
+        return opening ? `${players} (${opening})` : players || baseName;
+      }
+      return baseName || "無題の棋譜";
+    }
+
     function buildTsumeStates(problem) {
       const initB = problem && problem.initialBoard ? problem.initialBoard : { board: createEmptyBoard(), hands: { sente: [], gote: [] } };
       const startState = {
@@ -1639,6 +1672,9 @@
     const kifTextarea = document.getElementById("kif-textarea");
     const kifFileInput = document.getElementById("kif-file-input");
     const fileNameLabel = document.getElementById("file-name-label");
+    const btnBulkKifTrigger = document.getElementById("btn-bulk-kif-trigger");
+    const kifBulkFileInput = document.getElementById("kif-bulk-file-input");
+    const bulkKifStatusEl = document.getElementById("bulk-kif-status");
     const kifuInfoMsgEl = document.getElementById("kifu-info-msg");
     const kifuErrorMsgEl = document.getElementById("kifu-error-msg");
 
@@ -2692,6 +2728,95 @@
         loadKifData(text, baseName, null);
       };
       reader.readAsArrayBuffer(file);
+    });
+
+    btnBulkKifTrigger.addEventListener("click", () => {
+      kifuErrorMsgEl.textContent = "";
+      kifuInfoMsgEl.textContent = "";
+      kifBulkFileInput.click();
+    });
+
+    kifBulkFileInput.addEventListener("change", async (event) => {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      kifuErrorMsgEl.textContent = "";
+      kifuInfoMsgEl.textContent = "";
+      btnBulkKifTrigger.disabled = true;
+      bulkKifStatusEl.textContent = `処理中... (0 / ${files.length})`;
+
+      const existingKifSet = new Set(savedKifus.map(k => (k.kifText || "").trim()));
+      const newItems = [];
+      let addedCount = 0;
+      let duplicateCount = 0;
+      let errorCount = 0;
+      const nowStamp = Date.now();
+      const savedAtStr = new Date().toLocaleString("ja-JP");
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        try {
+          const buffer = await file.arrayBuffer();
+          const text = await decodeKifArrayBuffer(buffer);
+          const trimmed = text.trim();
+          if (!trimmed) {
+            errorCount++;
+            continue;
+          }
+          parseKIF(trimmed);
+
+          if (existingKifSet.has(trimmed)) {
+            duplicateCount++;
+            continue;
+          }
+
+          existingKifSet.add(trimmed);
+          const item = {
+            id: `kifu-${nowStamp}-${i}`,
+            title: deriveTitleFromFilename(file.name),
+            kifText: trimmed,
+            playCount: 0,
+            memo: "",
+            savedAt: savedAtStr
+          };
+          newItems.push(item);
+          addedCount++;
+        } catch (err) {
+          console.warn(`KIF一括読み込みスキップ (${file.name}):`, err);
+          errorCount++;
+        }
+
+        if ((i + 1) % 25 === 0 || i === files.length - 1) {
+          bulkKifStatusEl.textContent = `処理中... (${i + 1} / ${files.length})`;
+        }
+      }
+
+      if (newItems.length > 0) {
+        try {
+          const merged = [...newItems, ...savedKifus];
+          saveSavedKifus(merged);
+          savedKifus = merged;
+          newItems.forEach(item => selectedKifuIds.add(item.id));
+          if (!kifuModal.classList.contains("hidden")) {
+            renderSavedKifuModalList();
+          }
+        } catch (err) {
+          btnBulkKifTrigger.disabled = false;
+          event.target.value = "";
+          bulkKifStatusEl.textContent = "保存容量上限エラー";
+          if (err && err.name === "QuotaExceededError") {
+            kifuErrorMsgEl.textContent = "ブラウザの保存容量上限（約5MB）に達したため保存できませんでした。ファイル数を減らして再度お試しください。";
+          } else {
+            kifuErrorMsgEl.textContent = "一括保存中にエラーが発生しました: " + (err ? err.message : "");
+          }
+          return;
+        }
+      }
+
+      btnBulkKifTrigger.disabled = false;
+      event.target.value = "";
+      bulkKifStatusEl.textContent = `完了: ${addedCount}件追加（重複 ${duplicateCount}件 / 失敗 ${errorCount}件）`;
+      kifuInfoMsgEl.textContent = `一括保存完了：${addedCount}件追加（重複 ${duplicateCount}件、解析不可 ${errorCount}件）。「保存一覧を開く」から確認できます。`;
     });
 
     document.getElementById("btn-load-kif").addEventListener("click", () => loadKifData(kifTextarea.value, "", null));
