@@ -315,6 +315,26 @@
       padding-bottom: 6px;
       border-bottom: 1px solid #eee;
     }
+    .variation-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: #fff7ed;
+      border: 1px solid #fdba74;
+      color: #9a3412;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.84rem;
+      font-weight: bold;
+    }
+    .variation-banner button {
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      background: #ea580c;
+      color: #fff;
+      border-color: #c2410c;
+    }
     .nav-buttons {
       display: grid;
       grid-template-columns: repeat(5, 1fr);
@@ -901,6 +921,12 @@
       <div class="status-bar">
         <span id="move-counter">0 手目 / 全 0 手</span>
         <span id="current-move-text">開始局面</span>
+      </div>
+
+      <!-- 検討中（変化手順）バナー -->
+      <div class="variation-banner hidden" id="variation-banner">
+        <span id="variation-status-text">🔍 検討中（変化手順）</span>
+        <button id="btn-exit-variation" type="button">本筋に戻る</button>
       </div>
 
       <div class="nav-buttons" id="nav-buttons">
@@ -1620,6 +1646,11 @@
     let currentStep = 0;
     let timerId = null;
 
+    // 本筋から分岐した検討（変化手順）の状態管理
+    let variationStates = null;
+    let variationStep = 0;
+    let variationOriginStep = 0;
+
     let isEditing = false;
     let editingTargetId = null;
     let isRecordingMoves = false;
@@ -1662,6 +1693,9 @@
 
     const counterEl = document.getElementById("move-counter");
     const moveTextEl = document.getElementById("current-move-text");
+    const variationBannerEl = document.getElementById("variation-banner");
+    const variationStatusTextEl = document.getElementById("variation-status-text");
+    const btnExitVariation = document.getElementById("btn-exit-variation");
     const kifuListEl = document.getElementById("kifu-list");
     const btnPlay = document.getElementById("btn-play");
     const intervalSelect = document.getElementById("interval-select");
@@ -1707,6 +1741,21 @@
     const tsumeInfoMsgEl = document.getElementById("tsume-info-msg");
     const tsumeErrorMsgEl = document.getElementById("tsume-error-msg");
     const jsonFileInput = document.getElementById("json-file-input");
+
+    function isInVariation() {
+      return Array.isArray(variationStates) && variationStates.length > 0;
+    }
+
+    function clearVariationState(restoreStep = false) {
+      if (restoreStep && isInVariation()) {
+        currentStep = variationOriginStep;
+      }
+      variationStates = null;
+      variationStep = 0;
+      variationOriginStep = 0;
+      activeSelection = null;
+      pendingPromoteMove = null;
+    }
 
     function syncAutoGoteButtonUI() {
       btnAutoGoteHand.classList.toggle("active", autoFillGoteHand);
@@ -1776,7 +1825,11 @@
     }
 
     function updatePromotePopupUI(flipped = false) {
-      if (!pendingPromoteMove || !(mode === "tsume" && isEditing && isRecordingMoves)) {
+      const canShowPopup = Boolean(pendingPromoteMove) && (
+        (mode === "tsume" && isEditing && isRecordingMoves) ||
+        !(mode === "tsume" && isEditing)
+      );
+      if (!canShowPopup) {
         promotePopupEl.classList.add("hidden");
         return;
       }
@@ -1793,11 +1846,18 @@
     function shouldShowTsumeAnswer() {
       if (mode !== "tsume") return true;
       if (isEditing) return true;
+      if (isInVariation()) return true;
       return isTsumeAnswerRevealed;
     }
 
     function updateTsumeAnswerVisibilityUI() {
       if (mode !== "tsume") {
+        answerToggleBarEl.classList.add("hidden");
+        kifuListEl.classList.remove("hidden");
+        return;
+      }
+
+      if (isInVariation()) {
         answerToggleBarEl.classList.add("hidden");
         kifuListEl.classList.remove("hidden");
         return;
@@ -1848,6 +1908,7 @@
 
     function checkAutoCountCompletion() {
       if (mode !== "kifu") return;
+      if (isInVariation()) return;
       if (kifuStates.length <= 1) return;
       if (currentStep === kifuStates.length - 1 && !autoCountedForCurrentRun) {
         autoCountedForCurrentRun = true;
@@ -1869,6 +1930,9 @@
       if (mode === "tsume" && isEditing && isRecordingMoves && draftRecordStates.length > 0) {
         return draftRecordStates;
       }
+      if (isInVariation()) {
+        return variationStates;
+      }
       return mode === "kifu" ? kifuStates : tsumeStates;
     }
 
@@ -1879,6 +1943,10 @@
           return { board: st.board, hands: st.hands, lastTo: st.lastTo };
         }
         return { board: draftBoard, hands: draftHands, lastTo: null };
+      }
+      if (isInVariation()) {
+        const st = variationStates[variationStep] || variationStates[0];
+        return { board: st.board, hands: st.hands, lastTo: st.lastTo };
       }
       const states = getActiveStates();
       const st = states[currentStep] || states[0];
@@ -1944,13 +2012,29 @@
       }
 
       const states = getActiveStates();
-      const stepIdx = (mode === "tsume" && isEditing && isRecordingMoves) ? states.length - 1 : currentStep;
+      let stepIdx = currentStep;
+      if (mode === "tsume" && isEditing && isRecordingMoves) {
+        stepIdx = states.length - 1;
+      } else if (isInVariation()) {
+        stepIdx = variationStep;
+      }
       const currentSt = states[stepIdx] || states[0];
       const showAnswer = shouldShowTsumeAnswer();
 
+      if (isInVariation() && !(mode === "tsume" && isEditing)) {
+        variationBannerEl.classList.remove("hidden");
+        const originText = variationOriginStep === 0 ? "開始局面" : `本筋${variationOriginStep}手目`;
+        variationStatusTextEl.textContent = `🔍 検討中（${originText}からの変化 ${variationStep}手目）`;
+      } else {
+        variationBannerEl.classList.add("hidden");
+      }
+
       updateTsumeAnswerVisibilityUI();
 
-      if (showAnswer) {
+      if (isInVariation() && !(mode === "tsume" && isEditing)) {
+        counterEl.textContent = `検討 ${stepIdx} 手目 / 全 ${Math.max(0, states.length - 1)} 手`;
+        moveTextEl.textContent = currentSt ? currentSt.moveText : "検討開始局面";
+      } else if (showAnswer) {
         counterEl.textContent = `${stepIdx} 手目 / 全 ${Math.max(0, states.length - 1)} 手`;
         moveTextEl.textContent = currentSt ? currentSt.moveText : "開始局面";
       } else {
@@ -1986,16 +2070,27 @@
 
     function renderMoveList(states, activeIdx) {
       kifuListEl.innerHTML = "";
+      const inVar = isInVariation() && !(mode === "tsume" && isEditing);
       states.forEach((st, idx) => {
         const div = document.createElement("div");
         div.className = "kifu-item" + (idx === activeIdx ? " active" : "");
-        div.textContent = idx === 0 ? "0手目: 開始局面" : st.moveText;
+        if (inVar) {
+          div.textContent = idx === 0 ? `0手目: ${st.moveText}` : st.moveText;
+        } else {
+          div.textContent = idx === 0 ? "0手目: 開始局面" : st.moveText;
+        }
         div.addEventListener("click", () => {
           if (mode === "tsume" && isEditing && isRecordingMoves) return;
           stopAutoPlay();
-          currentStep = idx;
-          if (currentStep === 0) autoCountedForCurrentRun = false;
-          checkAutoCountCompletion();
+          activeSelection = null;
+          pendingPromoteMove = null;
+          if (inVar) {
+            variationStep = idx;
+          } else {
+            currentStep = idx;
+            if (currentStep === 0) autoCountedForCurrentRun = false;
+            checkAutoCountCompletion();
+          }
           render();
         });
         kifuListEl.appendChild(div);
@@ -2012,10 +2107,150 @@
       }
     }
 
+    function applyMoveToState(prevState, moveObj, stepNum, prefix = "") {
+      const nextState = cloneState(prevState);
+
+      if (moveObj.from === "hand") {
+        const handIdx = nextState.hands[moveObj.side].indexOf(moveObj.pieceType);
+        if (handIdx === -1) return null;
+        nextState.hands[moveObj.side].splice(handIdx, 1);
+        nextState.board[moveObj.to.r][moveObj.to.c] = { type: moveObj.pieceType, side: moveObj.side };
+      } else {
+        const moving = nextState.board[moveObj.from.r][moveObj.from.c];
+        if (!moving) return null;
+        const captured = nextState.board[moveObj.to.r][moveObj.to.c];
+        if (captured) {
+          if (captured.type === "OU") return null;
+          const baseType = UNPROMOTE_MAP[captured.type] || captured.type;
+          nextState.hands[moveObj.side].push(baseType);
+          nextState.hands[moveObj.side] = sortHandPieces(nextState.hands[moveObj.side]);
+        }
+        nextState.board[moveObj.from.r][moveObj.from.c] = null;
+        const finalType = moveObj.promote ? (PROMOTE_MAP[moving.type] || moving.type) : moving.type;
+        nextState.board[moveObj.to.r][moveObj.to.c] = { type: finalType, side: moveObj.side };
+      }
+
+      const label = formatMoveLabel(stepNum, moveObj.side, moveObj.to.r, moveObj.to.c, moveObj.pieceType, moveObj.from === "hand", moveObj.promote);
+      moveObj.label = label;
+      nextState.lastTo = { r: moveObj.to.r, c: moveObj.to.c };
+      nextState.moveText = `${prefix}${stepNum}手目: ${label}`;
+      return nextState;
+    }
+
+    function recordMoveToVariation(moveObj) {
+      stopAutoPlay();
+      if (!isInVariation()) {
+        const mainStates = mode === "kifu" ? kifuStates : tsumeStates;
+        const baseSt = cloneState(mainStates[currentStep] || mainStates[0]);
+        baseSt.moveText = currentStep === 0 ? "開始局面（分岐点）" : `本筋${currentStep}手目（分岐点）`;
+        variationStates = [baseSt];
+        variationStep = 0;
+        variationOriginStep = currentStep;
+      } else if (variationStep < variationStates.length - 1) {
+        // 途中まで戻した位置から新しい手を指した場合は、そこから先の変化を切り替える
+        variationStates = variationStates.slice(0, variationStep + 1);
+      }
+
+      const prevState = variationStates[variationStep];
+      const nextStepNum = variationStates.length;
+      const nextState = applyMoveToState(prevState, moveObj, nextStepNum, "変化");
+      if (!nextState) return;
+
+      variationStates.push(nextState);
+      variationStep = variationStates.length - 1;
+      render();
+    }
+
+    function handleBoardInteractionInPlayMode(r, c) {
+      stopAutoPlay();
+      const { board } = getDisplayedBoardAndHands();
+      const clickedPiece = board[r][c];
+
+      if (!activeSelection) {
+        if (clickedPiece) {
+          activeSelection = { source: "board", r, c, side: clickedPiece.side };
+          render();
+        }
+        return;
+      }
+
+      if (activeSelection.source === "board") {
+        if (activeSelection.r === r && activeSelection.c === c) {
+          activeSelection = null;
+          render();
+          return;
+        }
+        const fromR = activeSelection.r;
+        const fromC = activeSelection.c;
+        const moving = board[fromR][fromC];
+        if (!moving) {
+          activeSelection = null;
+          render();
+          return;
+        }
+        // 自分の駒・相手玉の上には移動できない
+        if (clickedPiece && (clickedPiece.side === moving.side || clickedPiece.type === "OU")) {
+          if (clickedPiece.side === moving.side) {
+            activeSelection = { source: "board", r, c, side: clickedPiece.side };
+          } else {
+            activeSelection = null;
+          }
+          render();
+          return;
+        }
+
+        const canPromotePiece = Boolean(PROMOTE_MAP[moving.type]);
+        const touchesPromotionZone = (
+          (moving.side === "sente" && (fromR <= 2 || r <= 2)) ||
+          (moving.side === "gote" && (fromR >= 6 || r >= 6))
+        );
+
+        const moveObj = {
+          from: { r: fromR, c: fromC },
+          to: { r, c },
+          pieceType: moving.type,
+          side: moving.side,
+          promote: false
+        };
+
+        if (canPromotePiece && touchesPromotionZone) {
+          pendingPromoteMove = moveObj;
+          activeSelection = null;
+          render();
+          return;
+        }
+
+        recordMoveToVariation(moveObj);
+        activeSelection = null;
+        return;
+      }
+
+      if (activeSelection.source === "hand") {
+        if (clickedPiece) {
+          activeSelection = { source: "board", r, c, side: clickedPiece.side };
+          render();
+          return;
+        }
+        const moveObj = {
+          from: "hand",
+          to: { r, c },
+          pieceType: activeSelection.pieceType,
+          side: activeSelection.side,
+          promote: false
+        };
+        recordMoveToVariation(moveObj);
+        activeSelection = null;
+      }
+    }
+
     function handleCellClick(r, c) {
-      if (!(mode === "tsume" && isEditing)) return;
       if (pendingPromoteMove) {
         clearPendingPromoteMove();
+        return;
+      }
+
+      if (!(mode === "tsume" && isEditing)) {
+        handleBoardInteractionInPlayMode(r, c);
         return;
       }
 
@@ -2115,9 +2350,19 @@
     }
 
     function handleHandClick(side, pieceType) {
-      if (!(mode === "tsume" && isEditing)) return;
       if (pendingPromoteMove) {
         clearPendingPromoteMove();
+        return;
+      }
+
+      if (!(mode === "tsume" && isEditing)) {
+        stopAutoPlay();
+        if (activeSelection && activeSelection.source === "hand" && activeSelection.side === side && activeSelection.pieceType === pieceType) {
+          activeSelection = null;
+        } else {
+          activeSelection = { source: "hand", side, pieceType };
+        }
+        render();
         return;
       }
 
@@ -2188,6 +2433,9 @@
 
     function startAutoPlay() {
       if (mode !== "kifu") return;
+      if (isInVariation()) {
+        clearVariationState(true);
+      }
       const states = getActiveStates();
       if (states.length <= 1) return;
       if (currentStep >= states.length - 1) {
@@ -2214,6 +2462,7 @@
       kifuErrorMsgEl.textContent = "";
       kifuInfoMsgEl.textContent = "";
       stopAutoPlay();
+      clearVariationState(false);
       try {
         kifuStates = parseKIF(text);
         if (savedItem) {
@@ -2409,6 +2658,7 @@
 
     function selectBook(bookId) {
       stopAutoPlay();
+      clearVariationState(false);
       isEditing = false;
       isRecordingMoves = false;
       activeSelection = null;
@@ -2426,6 +2676,7 @@
 
     function selectProblem(probId) {
       stopAutoPlay();
+      clearVariationState(false);
       isEditing = false;
       isRecordingMoves = false;
       activeSelection = null;
@@ -2441,6 +2692,7 @@
 
     function openEditor(problemToEdit = null) {
       stopAutoPlay();
+      clearVariationState(false);
       tsumeErrorMsgEl.textContent = "";
       tsumeInfoMsgEl.textContent = "";
       isEditing = true;
@@ -2582,7 +2834,11 @@
       if (!pendingPromoteMove) return;
       const moveObj = { ...pendingPromoteMove, promote: true };
       pendingPromoteMove = null;
-      recordMoveToDraft(moveObj);
+      if (mode === "tsume" && isEditing) {
+        recordMoveToDraft(moveObj);
+      } else {
+        recordMoveToVariation(moveObj);
+      }
     });
 
     btnChoiceNoPromoteEl.addEventListener("click", (e) => {
@@ -2590,12 +2846,22 @@
       if (!pendingPromoteMove) return;
       const moveObj = { ...pendingPromoteMove, promote: false };
       pendingPromoteMove = null;
-      recordMoveToDraft(moveObj);
+      if (mode === "tsume" && isEditing) {
+        recordMoveToDraft(moveObj);
+      } else {
+        recordMoveToVariation(moveObj);
+      }
     });
 
     document.getElementById("btn-choice-cancel").addEventListener("click", (e) => {
       e.stopPropagation();
       clearPendingPromoteMove();
+    });
+
+    btnExitVariation.addEventListener("click", () => {
+      stopAutoPlay();
+      clearVariationState(true);
+      render();
     });
 
     window.addEventListener("resize", () => {
@@ -2623,6 +2889,7 @@
     tabKifu.addEventListener("click", () => {
       if (mode === "kifu") return;
       stopAutoPlay();
+      clearVariationState(false);
       mode = "kifu";
       isEditing = false;
       isRecordingMoves = false;
@@ -2642,6 +2909,7 @@
     tabTsume.addEventListener("click", () => {
       if (mode === "tsume") return;
       stopAutoPlay();
+      clearVariationState(false);
       mode = "tsume";
       isTsumeAnswerRevealed = false;
       tabTsume.classList.add("active");
@@ -2656,12 +2924,35 @@
 
     document.getElementById("btn-first").addEventListener("click", () => {
       stopAutoPlay();
+      activeSelection = null;
+      pendingPromoteMove = null;
+      if (isInVariation()) {
+        if (variationStep > 0) {
+          variationStep = 0;
+        } else {
+          clearVariationState(true);
+        }
+        render();
+        return;
+      }
       currentStep = 0;
       autoCountedForCurrentRun = false;
       render();
     });
     document.getElementById("btn-prev").addEventListener("click", () => {
       stopAutoPlay();
+      activeSelection = null;
+      pendingPromoteMove = null;
+      if (isInVariation()) {
+        if (variationStep > 0) {
+          variationStep--;
+        } else {
+          // 変化0手目からさらに戻るを押した場合は本筋へ復帰
+          clearVariationState(true);
+        }
+        render();
+        return;
+      }
       if (currentStep > 0) {
         currentStep--;
         if (currentStep === 0) autoCountedForCurrentRun = false;
@@ -2670,6 +2961,15 @@
     });
     document.getElementById("btn-next").addEventListener("click", () => {
       stopAutoPlay();
+      activeSelection = null;
+      pendingPromoteMove = null;
+      if (isInVariation()) {
+        if (variationStep < variationStates.length - 1) {
+          variationStep++;
+          render();
+        }
+        return;
+      }
       const states = getActiveStates();
       if (currentStep < states.length - 1) {
         currentStep++;
@@ -2679,6 +2979,13 @@
     });
     document.getElementById("btn-last").addEventListener("click", () => {
       stopAutoPlay();
+      activeSelection = null;
+      pendingPromoteMove = null;
+      if (isInVariation()) {
+        variationStep = Math.max(0, variationStates.length - 1);
+        render();
+        return;
+      }
       const states = getActiveStates();
       currentStep = Math.max(0, states.length - 1);
       checkAutoCountCompletion();
@@ -3073,6 +3380,7 @@
       if (!confirm(msg)) return;
 
       stopAutoPlay();
+      clearVariationState(false);
       isEditing = false;
       isRecordingMoves = false;
       activeSelection = null;
@@ -3108,6 +3416,7 @@
       const book = getCurrentBook();
       const target = getCurrentProblem();
       if (!book || !target) return;
+      clearVariationState(false);
       book.problems = book.problems.filter(p => p.id !== target.id);
       currentProblemId = (book.problems[0] && book.problems[0].id) || null;
       saveTsumeBooks(tsumeBooks);
