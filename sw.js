@@ -1,4 +1,4 @@
-const CACHE_NAME = "shogi-pwa-cache-v4";
+const CACHE_NAME = "shogi-pwa-cache-v6";
 const ASSETS = [
   "./",
   "./index.html",
