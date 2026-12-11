@@ -923,18 +923,18 @@
         <span id="current-move-text">開始局面</span>
       </div>
 
-      <!-- 検討中（変化手順）バナー -->
-      <div class="variation-banner hidden" id="variation-banner">
-        <span id="variation-status-text">🔍 検討中（変化手順）</span>
-        <button id="btn-exit-variation" type="button">本筋に戻る</button>
-      </div>
-
       <div class="nav-buttons" id="nav-buttons">
         <button id="btn-first">｜◀ 最初</button>
         <button id="btn-prev">◀ 前へ</button>
         <button id="btn-play" class="primary">▶ 再生</button>
         <button id="btn-next">次へ ▶</button>
         <button id="btn-last">最後 ▶｜</button>
+      </div>
+
+      <!-- 検討中（変化手順）バナー -->
+      <div class="variation-banner hidden" id="variation-banner">
+        <span id="variation-status-text">検討中（変化手順）</span>
+        <button id="btn-exit-variation" type="button">本筋に戻る</button>
       </div>
 
       <!-- 棋譜並べモード用：自動送り間隔 -->
@@ -2024,7 +2024,7 @@
       if (isInVariation() && !(mode === "tsume" && isEditing)) {
         variationBannerEl.classList.remove("hidden");
         const originText = variationOriginStep === 0 ? "開始局面" : `本筋${variationOriginStep}手目`;
-        variationStatusTextEl.textContent = `🔍 検討中（${originText}からの変化 ${variationStep}手目）`;
+        variationStatusTextEl.textContent = `検討中（${originText}からの変化 ${variationStep}手目）`;
       } else {
         variationBannerEl.classList.add("hidden");
       }
