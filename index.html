@@ -490,23 +490,20 @@
       display: flex;
       gap: 6px;
       align-items: center;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
     }
     .selector-label {
       font-size: 0.84rem;
       font-weight: bold;
-      min-width: 76px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .selector-row select {
-      flex: 1 1 140px;
+      flex: 1 1 auto;
+      min-width: 0;
     }
-    .order-btns {
-      display: inline-flex;
-      gap: 4px;
-    }
-    .order-btns button {
-      padding: 7px 8px;
-      font-size: 0.82rem;
+    .selector-row button {
+      flex-shrink: 0;
     }
 
     /* 棋譜読み込みエリア */
@@ -547,10 +544,6 @@
     .file-upload-box input[type="file"] {
       max-width: 100%;
       font-size: 0.84rem;
-    }
-    .file-name-label {
-      font-size: 0.8rem;
-      color: #555;
     }
     .input-buttons {
       display: flex;
@@ -744,6 +737,27 @@
       flex-direction: column;
       gap: 8px;
     }
+    .bulk-action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: #faf8f4;
+      border: 1px solid #dfd7c8;
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+    .bulk-action-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .bulk-action-left button {
+      padding: 6px 10px;
+      font-size: 0.8rem;
+    }
     .folder-create-row {
       display: flex;
       gap: 8px;
@@ -752,22 +766,6 @@
     }
     .folder-create-row input[type="text"] {
       flex: 1 1 180px;
-    }
-    .selection-toolbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      font-size: 0.84rem;
-    }
-    .selection-btns {
-      display: flex;
-      gap: 6px;
-    }
-    .selection-btns button {
-      padding: 5px 10px;
-      font-size: 0.8rem;
     }
     .list-card {
       border: 1px solid #dfd7c8;
@@ -780,25 +778,28 @@
       gap: 10px;
       flex-wrap: wrap;
     }
-    .list-card.folder-card {
+    .list-card.folder-card,
+    .list-card.item-card {
       cursor: pointer;
       transition: background-color 0.12s ease;
     }
-    .list-card.folder-card:hover {
+    .list-card.folder-card:hover,
+    .list-card.item-card:hover {
       background: #f3efe6;
     }
     .list-card-main {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       flex: 1;
       min-width: 190px;
     }
-    .list-card-main input[type="checkbox"] {
+    .kifu-select-checkbox {
       width: 18px;
       height: 18px;
-      cursor: pointer;
       flex-shrink: 0;
+      cursor: pointer;
+      accent-color: #b81d13;
     }
     .list-card-meta {
       display: flex;
@@ -977,16 +978,11 @@
           <div class="selector-row">
             <span class="selector-label">現在のフォルダ：</span>
             <select id="kifu-folder-select"></select>
-            <button id="btn-open-kifu-modal" class="primary">フォルダ・棋譜一覧</button>
+            <button id="btn-open-kifu-modal" class="primary">フォルダ一覧</button>
           </div>
           <div class="selector-row">
             <span class="selector-label">現在の棋譜：</span>
             <select id="kifu-item-select"></select>
-            <span class="order-btns">
-              <button id="btn-move-kifu-up" title="棋譜を1つ上へ">↑</button>
-              <button id="btn-move-kifu-down" title="棋譜を1つ下へ">↓</button>
-            </span>
-            <button id="btn-delete-current-kifu" class="danger">削除</button>
           </div>
         </div>
 
@@ -1006,9 +1002,6 @@
                 <input type="file" id="kif-folder-file-input" webkitdirectory directory multiple accept=".kif,.kifu,.txt" />
               </div>
             </div>
-
-            <div class="file-name-label" id="file-name-label">選択されていません（UTF-8 / Shift-JIS 自動対応）</div>
-            <div class="file-name-label" id="folder-kif-status">フォルダ構成のまま別フォルダとして読み込みます</div>
           </div>
 
           <div class="info-msg" id="kifu-info-msg"></div>
@@ -1065,9 +1058,9 @@
 
         <div class="selector-group">
           <div class="selector-row">
-            <button id="btn-open-tsume-modal" class="primary">フォルダ一覧</button>
             <span class="selector-label">現在のフォルダ：</span>
             <select id="book-select"></select>
+            <button id="btn-open-tsume-modal" class="primary">フォルダ一覧</button>
           </div>
           <div class="selector-row">
             <span class="selector-label">現在の問題：</span>
@@ -1555,8 +1548,7 @@
         if (!raw) return [...DEFAULT_KIFU_FOLDERS];
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed) || parsed.length === 0) return [...DEFAULT_KIFU_FOLDERS];
-        const hasDefault = parsed.some(f => f.id === DEFAULT_KIFU_FOLDER_ID);
-        return hasDefault ? parsed : [...DEFAULT_KIFU_FOLDERS, ...parsed];
+        return parsed;
       } catch {
         return [...DEFAULT_KIFU_FOLDERS];
       }
@@ -1572,7 +1564,7 @@
         const raw = localStorage.getItem(SAVED_KIFU_KEY);
         if (!raw) return [...DEFAULT_SAVED_KIFUS];
         const parsed = JSON.parse(raw);
-        if (!Array.isArray(parsed) || parsed.length === 0) return [...DEFAULT_SAVED_KIFUS];
+        if (!Array.isArray(parsed)) return [...DEFAULT_SAVED_KIFUS];
         return parsed.map(k => ({
           playCount: 0,
           memo: "",
@@ -1618,9 +1610,7 @@
     let kifuStates = [createInitialHirateState()];
     let kifuFolders = loadKifuFolders();
     let savedKifus = loadSavedKifus(kifuFolders);
-    let selectedKifuFolderIds = new Set(kifuFolders.map(f => f.id));
-    let selectedKifuIds = new Set(savedKifus.map(k => k.id));
-    let currentKifuFolderId = (savedKifus[0] && savedKifus[0].folderId) || kifuFolders[0].id;
+    let currentKifuFolderId = (savedKifus[0] && savedKifus[0].folderId) || (kifuFolders[0] && kifuFolders[0].id) || DEFAULT_KIFU_FOLDER_ID;
     let activeSavedKifuId = savedKifus[0] ? savedKifus[0].id : null;
     let currentUnsavedPlayCount = 0;
     let autoCountedForCurrentRun = false;
@@ -1693,14 +1683,9 @@
 
     const kifuFolderSelect = document.getElementById("kifu-folder-select");
     const kifuItemSelect = document.getElementById("kifu-item-select");
-    const btnMoveKifuUp = document.getElementById("btn-move-kifu-up");
-    const btnMoveKifuDown = document.getElementById("btn-move-kifu-down");
-    const btnDeleteCurrentKifu = document.getElementById("btn-delete-current-kifu");
     const kifuCountDisplay = document.getElementById("kifu-count-display");
     const kifFileInput = document.getElementById("kif-file-input");
-    const fileNameLabel = document.getElementById("file-name-label");
     const kifFolderFileInput = document.getElementById("kif-folder-file-input");
-    const folderKifStatusEl = document.getElementById("folder-kif-status");
     const kifuInfoMsgEl = document.getElementById("kifu-info-msg");
     const kifuErrorMsgEl = document.getElementById("kifu-error-msg");
     const kifuFolderJsonInput = document.getElementById("kifu-folder-json-input");
@@ -1733,12 +1718,13 @@
     }
 
     function getKifusInFolder(folderId) {
-      return savedKifus.filter(k => (k.folderId || DEFAULT_KIFU_FOLDER_ID) === folderId);
+      return savedKifus.filter(k => k.folderId === folderId);
     }
 
     function syncAllKifuFolderSelects(preferredFolderId = null) {
       if (kifuFolders.length === 0) {
         kifuFolders = [...DEFAULT_KIFU_FOLDERS];
+        saveKifuFolders(kifuFolders);
       }
       const targetId = preferredFolderId || currentKifuFolderId || kifuFolders[0].id;
       currentKifuFolderId = kifuFolders.some(f => f.id === targetId) ? targetId : kifuFolders[0].id;
@@ -1765,9 +1751,6 @@
         opt.value = "";
         opt.textContent = "棋譜なし（上で.kifを選択して読込）";
         kifuItemSelect.appendChild(opt);
-        btnMoveKifuUp.disabled = true;
-        btnMoveKifuDown.disabled = true;
-        btnDeleteCurrentKifu.disabled = true;
         return;
       }
 
@@ -1788,11 +1771,6 @@
         if (item.id === selectedVal) opt.selected = true;
         kifuItemSelect.appendChild(opt);
       });
-
-      const idx = items.findIndex(i => i.id === selectedVal);
-      btnMoveKifuUp.disabled = idx <= 0;
-      btnMoveKifuDown.disabled = idx < 0 || idx >= items.length - 1;
-      btnDeleteCurrentKifu.disabled = idx < 0;
     }
 
     function selectKifuFolder(folderId, autoLoadFirst = false) {
@@ -1815,26 +1793,6 @@
       saveKifuFolders(kifuFolders);
       syncAllKifuFolderSelects();
       refreshKifuFolderAndItemSelectors();
-      renderExplorerModal();
-    }
-
-    function moveSavedKifuInFolder(folderId, kifuId, delta) {
-      const folderKifus = getKifusInFolder(folderId);
-      const localIdx = folderKifus.findIndex(k => k.id === kifuId);
-      const targetLocalIdx = localIdx + delta;
-      if (localIdx < 0 || targetLocalIdx < 0 || targetLocalIdx >= folderKifus.length) return;
-
-      const targetItem = folderKifus[targetLocalIdx];
-      const globalFromIdx = savedKifus.findIndex(k => k.id === kifuId);
-      const globalToIdx = savedKifus.findIndex(k => k.id === targetItem.id);
-      if (globalFromIdx < 0 || globalToIdx < 0) return;
-
-      const [moved] = savedKifus.splice(globalFromIdx, 1);
-      savedKifus.splice(globalToIdx, 0, moved);
-      saveSavedKifus(savedKifus);
-      if (folderId === currentKifuFolderId) {
-        refreshKifuFolderAndItemSelectors(kifuId);
-      }
       renderExplorerModal();
     }
 
@@ -2583,7 +2541,7 @@
       modalMode = targetMode;
       modalView = initialView;
       if (targetMode === "kifu") {
-        modalSelectedKifuFolderId = folderId || (getActiveSavedKifu()?.folderId) || currentKifuFolderId || DEFAULT_KIFU_FOLDER_ID;
+        modalSelectedKifuFolderId = folderId || (getActiveSavedKifu()?.folderId) || currentKifuFolderId || (kifuFolders[0] && kifuFolders[0].id) || DEFAULT_KIFU_FOLDER_ID;
       } else {
         currentBookId = folderId || getCurrentBook().id;
       }
@@ -2596,7 +2554,7 @@
 
       if (modalView === "folders") {
         btnModalBackFolders.classList.add("hidden");
-        modalTitleEl.textContent = modalMode === "kifu" ? "棋譜フォルダ一覧" : "フォルダ一覧";
+        modalTitleEl.textContent = "フォルダ一覧";
 
         if (modalMode === "kifu") {
           renderKifuFoldersView();
@@ -2618,10 +2576,6 @@
     }
 
     function renderKifuFoldersView() {
-      const validFolderIds = new Set(kifuFolders.map(f => f.id));
-      selectedKifuFolderIds = new Set([...selectedKifuFolderIds].filter(id => validFolderIds.has(id)));
-      const selectedFolderCount = kifuFolders.filter(f => selectedKifuFolderIds.has(f.id)).length;
-
       const createBox = document.createElement("div");
       createBox.className = "modal-io-box";
       createBox.innerHTML = `<div style="font-weight:bold; font-size:0.88rem;">＋ 新しい棋譜フォルダを作成</div>`;
@@ -2642,7 +2596,6 @@
           title: name
         };
         kifuFolders.push(created);
-        selectedKifuFolderIds.add(created.id);
         saveKifuFolders(kifuFolders);
         currentKifuFolderId = created.id;
         modalSelectedKifuFolderId = created.id;
@@ -2654,82 +2607,6 @@
       createBox.appendChild(row);
       modalBodyEl.appendChild(createBox);
 
-      const folderExportBox = document.createElement("div");
-      folderExportBox.className = "modal-io-box";
-      folderExportBox.innerHTML = `<div style="font-weight:bold; font-size:0.88rem;">💾 フォルダ単位で.json書き出し</div>`;
-
-      const selToolbar = document.createElement("div");
-      selToolbar.className = "selection-toolbar";
-      const selCountSpan = document.createElement("span");
-      selCountSpan.textContent = `書き出し対象：${selectedFolderCount} / ${kifuFolders.length} フォルダ`;
-
-      const selBtns = document.createElement("div");
-      selBtns.className = "selection-btns";
-      const selectAllFoldersBtn = document.createElement("button");
-      selectAllFoldersBtn.type = "button";
-      selectAllFoldersBtn.textContent = "全選択";
-      selectAllFoldersBtn.addEventListener("click", () => {
-        kifuFolders.forEach(f => selectedKifuFolderIds.add(f.id));
-        renderExplorerModal();
-      });
-
-      const clearAllFoldersBtn = document.createElement("button");
-      clearAllFoldersBtn.type = "button";
-      clearAllFoldersBtn.textContent = "全解除";
-      clearAllFoldersBtn.addEventListener("click", () => {
-        selectedKifuFolderIds.clear();
-        renderExplorerModal();
-      });
-
-      selBtns.appendChild(selectAllFoldersBtn);
-      selBtns.appendChild(clearAllFoldersBtn);
-      selToolbar.appendChild(selCountSpan);
-      selToolbar.appendChild(selBtns);
-
-      const exportFoldersBtn = document.createElement("button");
-      exportFoldersBtn.type = "button";
-      exportFoldersBtn.className = "primary";
-      exportFoldersBtn.textContent = ".json書き出し";
-
-      const folderInfoDiv = document.createElement("div");
-      folderInfoDiv.className = "info-msg";
-      const folderErrDiv = document.createElement("div");
-      folderErrDiv.className = "error-msg";
-
-      exportFoldersBtn.addEventListener("click", async () => {
-        folderInfoDiv.textContent = "";
-        folderErrDiv.textContent = "";
-        const targets = kifuFolders.filter(f => selectedKifuFolderIds.has(f.id));
-        if (targets.length === 0) {
-          folderErrDiv.textContent = "書き出すフォルダを1つ以上選択してください。";
-          return;
-        }
-        const exportedFolders = targets.map(folder => ({
-          id: folder.id,
-          title: folder.title,
-          kifus: getKifusInFolder(folder.id)
-        }));
-        const totalKifuCnt = exportedFolders.reduce((sum, f) => sum + f.kifus.length, 0);
-        const defaultName = targets.length === 1
-          ? `フォルダ_${(targets[0].title || "kifu_folder").replace(/[\\/:*?"<>|]/g, "_")}.json`
-          : `棋譜フォルダ_${targets.length}件.json`;
-        const payload = {
-          type: "shogi_kifu_folders_v1",
-          exportedAt: new Date().toISOString(),
-          folders: exportedFolders
-        };
-        const savedName = await exportJsonWithPicker(JSON.stringify(payload, null, 2), defaultName);
-        if (savedName) {
-          folderInfoDiv.textContent = `${savedName} として書き出しました（${targets.length}フォルダ / 棋譜 ${totalKifuCnt}件）。`;
-        }
-      });
-
-      folderExportBox.appendChild(selToolbar);
-      folderExportBox.appendChild(exportFoldersBtn);
-      folderExportBox.appendChild(folderInfoDiv);
-      folderExportBox.appendChild(folderErrDiv);
-      modalBodyEl.appendChild(folderExportBox);
-
       kifuFolders.forEach((folder, idx) => {
         const count = getKifusInFolder(folder.id).length;
         const card = document.createElement("div");
@@ -2737,16 +2614,6 @@
 
         const main = document.createElement("div");
         main.className = "list-card-main";
-
-        const cb = document.createElement("input");
-        cb.type = "checkbox";
-        cb.checked = selectedKifuFolderIds.has(folder.id);
-        cb.addEventListener("click", (e) => e.stopPropagation());
-        cb.addEventListener("change", () => {
-          if (cb.checked) selectedKifuFolderIds.add(folder.id);
-          else selectedKifuFolderIds.delete(folder.id);
-          renderExplorerModal();
-        });
 
         const meta = document.createElement("div");
         meta.className = "list-card-meta";
@@ -2759,7 +2626,6 @@
         meta.appendChild(t);
         meta.appendChild(sub);
 
-        main.appendChild(cb);
         main.appendChild(meta);
 
         card.addEventListener("click", () => {
@@ -2787,17 +2653,6 @@
         downBtn.disabled = idx === kifuFolders.length - 1;
         downBtn.addEventListener("click", () => moveKifuFolder(idx, 1));
 
-        const openBtn = document.createElement("button");
-        openBtn.type = "button";
-        openBtn.className = "primary";
-        openBtn.textContent = "開く";
-        openBtn.addEventListener("click", () => {
-          modalSelectedKifuFolderId = folder.id;
-          selectKifuFolder(folder.id, false);
-          modalView = "items";
-          renderExplorerModal();
-        });
-
         const renameBtn = document.createElement("button");
         renameBtn.type = "button";
         renameBtn.textContent = "名前変更";
@@ -2811,32 +2666,47 @@
           renderExplorerModal();
         });
 
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "danger";
+        delBtn.textContent = "削除";
+        delBtn.addEventListener("click", () => {
+          const kifuCount = getKifusInFolder(folder.id).length;
+          const msg = kifuCount > 0
+            ? `フォルダ「${folder.title}」（全${kifuCount}件の棋譜）を削除しますか？`
+            : `フォルダ「${folder.title}」を削除しますか？`;
+          if (!confirm(msg)) return;
+
+          const activeKifu = getActiveSavedKifu();
+          if (activeKifu && activeKifu.folderId === folder.id) {
+            activeSavedKifuId = null;
+            currentUnsavedPlayCount = 0;
+            autoCountedForCurrentRun = false;
+            currentStep = 0;
+            clearVariationState(false);
+            kifuStates = [createInitialHirateState()];
+          }
+
+          savedKifus = savedKifus.filter(k => k.folderId !== folder.id);
+          saveSavedKifus(savedKifus);
+
+          kifuFolders = kifuFolders.filter(f => f.id !== folder.id);
+          if (kifuFolders.length === 0) {
+            kifuFolders = [...DEFAULT_KIFU_FOLDERS];
+          }
+          saveKifuFolders(kifuFolders);
+
+          currentKifuFolderId = kifuFolders[0].id;
+          modalSelectedKifuFolderId = kifuFolders[0].id;
+          updateKifuTrackerUI();
+          render();
+          renderExplorerModal();
+        });
+
         actions.appendChild(upBtn);
         actions.appendChild(downBtn);
-        actions.appendChild(openBtn);
         actions.appendChild(renameBtn);
-
-        if (folder.id !== DEFAULT_KIFU_FOLDER_ID) {
-          const delBtn = document.createElement("button");
-          delBtn.type = "button";
-          delBtn.className = "danger";
-          delBtn.textContent = "削除";
-          delBtn.addEventListener("click", () => {
-            if (!confirm(`フォルダ「${folder.title}」を削除しますか？中の棋譜は「未分類」に移動します。`)) return;
-            savedKifus.forEach(k => {
-              if (k.folderId === folder.id) k.folderId = DEFAULT_KIFU_FOLDER_ID;
-            });
-            saveSavedKifus(savedKifus);
-            selectedKifuFolderIds.delete(folder.id);
-            kifuFolders = kifuFolders.filter(f => f.id !== folder.id);
-            saveKifuFolders(kifuFolders);
-            currentKifuFolderId = DEFAULT_KIFU_FOLDER_ID;
-            syncAllKifuFolderSelects(DEFAULT_KIFU_FOLDER_ID);
-            refreshKifuFolderAndItemSelectors();
-            renderExplorerModal();
-          });
-          actions.appendChild(delBtn);
-        }
+        actions.appendChild(delBtn);
 
         card.appendChild(main);
         card.appendChild(actions);
@@ -2846,80 +2716,6 @@
 
     function renderKifuFolderItemsView(folder) {
       const folderItems = getKifusInFolder(folder.id);
-      const selectedInFolder = folderItems.filter(k => selectedKifuIds.has(k.id)).length;
-
-      const ioBox = document.createElement("div");
-      ioBox.className = "modal-io-box";
-      ioBox.innerHTML = `<div style="font-weight:bold; font-size:0.88rem;">💾 このフォルダの.json書き出し</div>`;
-
-      const toolbar = document.createElement("div");
-      toolbar.className = "selection-toolbar";
-      const countLabel = document.createElement("span");
-      countLabel.textContent = `書き出し対象（このフォルダ）：${selectedInFolder} / ${folderItems.length} 件`;
-
-      const selBtns = document.createElement("div");
-      selBtns.className = "selection-btns";
-      const allBtn = document.createElement("button");
-      allBtn.type = "button";
-      allBtn.textContent = "全選択";
-      allBtn.addEventListener("click", () => {
-        folderItems.forEach(k => selectedKifuIds.add(k.id));
-        renderExplorerModal();
-      });
-      const noneBtn = document.createElement("button");
-      noneBtn.type = "button";
-      noneBtn.textContent = "全解除";
-      noneBtn.addEventListener("click", () => {
-        folderItems.forEach(k => selectedKifuIds.delete(k.id));
-        renderExplorerModal();
-      });
-      selBtns.appendChild(allBtn);
-      selBtns.appendChild(noneBtn);
-      toolbar.appendChild(countLabel);
-      toolbar.appendChild(selBtns);
-
-      const ioBtns = document.createElement("div");
-      ioBtns.className = "input-buttons";
-      const expBtn = document.createElement("button");
-      expBtn.type = "button";
-      expBtn.className = "accent";
-      expBtn.textContent = ".json書き出し";
-      expBtn.addEventListener("click", async () => {
-        const targets = folderItems.filter(k => selectedKifuIds.has(k.id));
-        if (targets.length === 0) {
-          infoDiv.textContent = "";
-          errDiv.textContent = "書き出す棋譜を1件以上選択してください。";
-          return;
-        }
-        const defaultName = `フォルダ_${(folder.title || "kifu_folder").replace(/[\\/:*?"<>|]/g, "_")}.json`;
-        const payload = {
-          type: "shogi_kifu_folders_v1",
-          exportedAt: new Date().toISOString(),
-          folders: [{
-            id: folder.id,
-            title: folder.title,
-            kifus: targets
-          }]
-        };
-        const savedName = await exportJsonWithPicker(JSON.stringify(payload, null, 2), defaultName);
-        if (savedName) {
-          errDiv.textContent = "";
-          infoDiv.textContent = `${savedName} として書き出しました（${targets.length}件）。`;
-        }
-      });
-
-      ioBtns.appendChild(expBtn);
-
-      const infoDiv = document.createElement("div");
-      infoDiv.className = "info-msg modal-info-out";
-      const errDiv = document.createElement("div");
-      errDiv.className = "error-msg modal-err-out";
-
-      ioBox.appendChild(toolbar);
-      ioBox.appendChild(ioBtns);
-      ioBox.appendChild(infoDiv);
-      ioBox.appendChild(errDiv);
-      modalBodyEl.appendChild(ioBox);
 
       if (folderItems.length === 0) {
         const empty = document.createElement("div");
@@ -2930,20 +2726,89 @@
         return;
       }
 
+      const checkboxes = [];
+
+      const bulkBar = document.createElement("div");
+      bulkBar.className = "bulk-action-bar";
+
+      const leftGroup = document.createElement("div");
+      leftGroup.className = "bulk-action-left";
+
+      const selectAllBtn = document.createElement("button");
+      selectAllBtn.type = "button";
+      selectAllBtn.textContent = "全選択";
+
+      const clearAllBtn = document.createElement("button");
+      clearAllBtn.type = "button";
+      clearAllBtn.textContent = "全解除";
+
+      leftGroup.appendChild(selectAllBtn);
+      leftGroup.appendChild(clearAllBtn);
+
+      const bulkDeleteBtn = document.createElement("button");
+      bulkDeleteBtn.type = "button";
+      bulkDeleteBtn.className = "danger";
+      bulkDeleteBtn.textContent = "選択した棋譜を一括削除（0件）";
+      bulkDeleteBtn.disabled = true;
+
+      const updateBulkDeleteState = () => {
+        const selectedCount = checkboxes.filter(cb => cb.checked).length;
+        bulkDeleteBtn.textContent = `選択した棋譜を一括削除（${selectedCount}件）`;
+        bulkDeleteBtn.disabled = selectedCount === 0;
+      };
+
+      selectAllBtn.addEventListener("click", () => {
+        checkboxes.forEach(cb => { cb.checked = true; });
+        updateBulkDeleteState();
+      });
+
+      clearAllBtn.addEventListener("click", () => {
+        checkboxes.forEach(cb => { cb.checked = false; });
+        updateBulkDeleteState();
+      });
+
+      bulkDeleteBtn.addEventListener("click", () => {
+        const selectedIds = new Set(checkboxes.filter(cb => cb.checked).map(cb => cb.dataset.kifuId));
+        if (selectedIds.size === 0) return;
+
+        if (!confirm(`選択した ${selectedIds.size} 件の棋譜を削除しますか？`)) return;
+
+        if (activeSavedKifuId && selectedIds.has(activeSavedKifuId)) {
+          activeSavedKifuId = null;
+          currentUnsavedPlayCount = 0;
+          autoCountedForCurrentRun = false;
+          currentStep = 0;
+          clearVariationState(false);
+          kifuStates = [createInitialHirateState()];
+        }
+
+        savedKifus = savedKifus.filter(k => !selectedIds.has(k.id));
+        saveSavedKifus(savedKifus);
+        updateKifuTrackerUI();
+        render();
+        renderExplorerModal();
+      });
+
+      bulkBar.appendChild(leftGroup);
+      bulkBar.appendChild(bulkDeleteBtn);
+      modalBodyEl.appendChild(bulkBar);
+
       folderItems.forEach((item, idx) => {
         const card = document.createElement("div");
-        card.className = "list-card";
+        card.className = "list-card item-card";
 
-        const main = document.createElement("label");
+        const main = document.createElement("div");
         main.className = "list-card-main";
-        const cb = document.createElement("input");
-        cb.type = "checkbox";
-        cb.checked = selectedKifuIds.has(item.id);
-        cb.addEventListener("change", () => {
-          if (cb.checked) selectedKifuIds.add(item.id);
-          else selectedKifuIds.delete(item.id);
-          renderExplorerModal();
-        });
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.className = "kifu-select-checkbox";
+        checkbox.checked = false;
+        checkbox.dataset.kifuId = item.id;
+        checkbox.setAttribute("aria-label", `${item.title || "無題の棋譜"}を選択`);
+        checkbox.addEventListener("click", (e) => e.stopPropagation());
+        checkbox.addEventListener("change", updateBulkDeleteState);
+        checkboxes.push(checkbox);
 
         const meta = document.createElement("div");
         meta.className = "list-card-meta";
@@ -2955,35 +2820,20 @@
         sub.textContent = `保存日: ${item.savedAt || "-"}`;
         meta.appendChild(t);
         meta.appendChild(sub);
-        main.appendChild(cb);
+
+        main.appendChild(checkbox);
         main.appendChild(meta);
 
-        const actions = document.createElement("div");
-        actions.className = "list-card-actions";
-
-        const upBtn = document.createElement("button");
-        upBtn.type = "button";
-        upBtn.textContent = "↑";
-        upBtn.title = "棋譜を1つ上へ";
-        upBtn.disabled = idx === 0;
-        upBtn.addEventListener("click", () => moveSavedKifuInFolder(folder.id, item.id, -1));
-
-        const downBtn = document.createElement("button");
-        downBtn.type = "button";
-        downBtn.textContent = "↓";
-        downBtn.title = "棋譜を1つ下へ";
-        downBtn.disabled = idx === folderItems.length - 1;
-        downBtn.addEventListener("click", () => moveSavedKifuInFolder(folder.id, item.id, 1));
-
-        const openBtn = document.createElement("button");
-        openBtn.type = "button";
-        openBtn.className = "primary";
-        openBtn.textContent = "開く";
-        openBtn.addEventListener("click", () => {
+        const openThisKifu = () => {
           loadKifData(item.kifText, item.title, item);
           explorerModal.classList.add("hidden");
           kifuInfoMsgEl.textContent = `「${item.title}」を読み込みました。`;
-        });
+        };
+        card.addEventListener("click", openThisKifu);
+
+        const actions = document.createElement("div");
+        actions.className = "list-card-actions";
+        actions.addEventListener("click", (e) => e.stopPropagation());
 
         const delBtn = document.createElement("button");
         delBtn.type = "button";
@@ -2991,7 +2841,6 @@
         delBtn.textContent = "削除";
         delBtn.addEventListener("click", () => {
           savedKifus = savedKifus.filter(k => k.id !== item.id);
-          selectedKifuIds.delete(item.id);
           if (activeSavedKifuId === item.id) {
             activeSavedKifuId = null;
             updateKifuTrackerUI();
@@ -3002,9 +2851,6 @@
           renderExplorerModal();
         });
 
-        actions.appendChild(upBtn);
-        actions.appendChild(downBtn);
-        actions.appendChild(openBtn);
         actions.appendChild(delBtn);
         card.appendChild(main);
         card.appendChild(actions);
@@ -3086,16 +2932,6 @@
         downBtn.disabled = idx === tsumeBooks.length - 1;
         downBtn.addEventListener("click", () => moveTsumeBook(idx, 1));
 
-        const openBtn = document.createElement("button");
-        openBtn.type = "button";
-        openBtn.className = "primary";
-        openBtn.textContent = "開く";
-        openBtn.addEventListener("click", () => {
-          selectBook(book.id);
-          modalView = "items";
-          renderExplorerModal();
-        });
-
         const renameBtn = document.createElement("button");
         renameBtn.type = "button";
         renameBtn.textContent = "名前変更";
@@ -3132,7 +2968,6 @@
 
         actions.appendChild(upBtn);
         actions.appendChild(downBtn);
-        actions.appendChild(openBtn);
         actions.appendChild(renameBtn);
         actions.appendChild(delBtn);
         card.appendChild(meta);
@@ -3171,7 +3006,7 @@
 
       probs.forEach((prob, idx) => {
         const card = document.createElement("div");
-        card.className = "list-card";
+        card.className = "list-card item-card";
 
         const meta = document.createElement("div");
         meta.className = "list-card-meta";
@@ -3184,8 +3019,15 @@
         meta.appendChild(t);
         meta.appendChild(sub);
 
+        const openThisProblem = () => {
+          selectProblem(prob.id);
+          explorerModal.classList.add("hidden");
+        };
+        card.addEventListener("click", openThisProblem);
+
         const actions = document.createElement("div");
         actions.className = "list-card-actions";
+        actions.addEventListener("click", (e) => e.stopPropagation());
 
         const upBtn = document.createElement("button");
         upBtn.type = "button";
@@ -3209,15 +3051,6 @@
           currentProblemId = prob.id;
           moveCurrentProblem(1);
           renderExplorerModal();
-        });
-
-        const openBtn = document.createElement("button");
-        openBtn.type = "button";
-        openBtn.className = "primary";
-        openBtn.textContent = "開く";
-        openBtn.addEventListener("click", () => {
-          selectProblem(prob.id);
-          explorerModal.classList.add("hidden");
         });
 
         const editBtn = document.createElement("button");
@@ -3248,7 +3081,6 @@
 
         actions.appendChild(upBtn);
         actions.appendChild(downBtn);
-        actions.appendChild(openBtn);
         actions.appendChild(editBtn);
         actions.appendChild(delBtn);
         card.appendChild(meta);
@@ -3527,7 +3359,6 @@
 
       kifuErrorMsgEl.textContent = "";
       kifuInfoMsgEl.textContent = "";
-      folderKifStatusEl.textContent = `「${folder.title}」へ読込中... (0 / ${files.length})`;
 
       const existingKifSet = new Set(savedKifus.map(k => (k.kifText || "").trim()));
       const newItems = [];
@@ -3572,10 +3403,6 @@
           console.warn(`KIF読み込みスキップ (${file.name}):`, err);
           errorCount++;
         }
-
-        if ((i + 1) % 25 === 0 || i === files.length - 1) {
-          folderKifStatusEl.textContent = `「${folder.title}」へ読込中... (${i + 1} / ${files.length})`;
-        }
       }
 
       if (newItems.length > 0) {
@@ -3583,7 +3410,6 @@
           const merged = [...savedKifus, ...newItems];
           saveSavedKifus(merged);
           savedKifus = merged;
-          newItems.forEach(item => selectedKifuIds.add(item.id));
           if (!activeSavedKifuId) {
             loadKifData(newItems[0].kifText, newItems[0].title, newItems[0]);
           } else {
@@ -3593,7 +3419,6 @@
             renderExplorerModal();
           }
         } catch (err) {
-          folderKifStatusEl.textContent = "保存容量上限エラー";
           if (err && err.name === "QuotaExceededError") {
             kifuErrorMsgEl.textContent = "ブラウザの保存容量上限（約5MB）に達したため保存できませんでした。ファイル数を減らして再度お試しください。";
           } else {
@@ -3603,7 +3428,6 @@
         }
       }
 
-      folderKifStatusEl.textContent = `「${folder.title}」へ ${addedCount}件追加（重複 ${duplicateCount}件 / 失敗 ${errorCount}件）`;
       kifuInfoMsgEl.textContent = `フォルダ「${folder.title}」へ ${addedCount}件読み込みました（重複 ${duplicateCount}件、解析不可 ${errorCount}件）。`;
     }
 
@@ -3612,7 +3436,6 @@
 
       kifuErrorMsgEl.textContent = "";
       kifuInfoMsgEl.textContent = "";
-      folderKifStatusEl.textContent = `フォルダ構成を解析中... (0 / ${files.length})`;
 
       const existingKifSet = new Set(savedKifus.map(k => (k.kifText || "").trim()));
       const folderMapByPath = new Map();
@@ -3697,10 +3520,6 @@
           console.warn(`KIF読み込みスキップ (${file.name}):`, err);
           errorCount++;
         }
-
-        if ((i + 1) % 25 === 0 || i === files.length - 1) {
-          folderKifStatusEl.textContent = `フォルダ丸ごと読込中... (${i + 1} / ${files.length})`;
-        }
       }
 
       if (createdFolders.length > 0 || newItems.length > 0) {
@@ -3708,14 +3527,12 @@
           const foldersWithItems = createdFolders.filter(cf => newItems.some(ni => ni.folderId === cf.id));
           if (foldersWithItems.length > 0) {
             kifuFolders = [...kifuFolders, ...foldersWithItems];
-            foldersWithItems.forEach(f => selectedKifuFolderIds.add(f.id));
             saveKifuFolders(kifuFolders);
           }
           if (newItems.length > 0) {
             const merged = [...savedKifus, ...newItems];
             saveSavedKifus(merged);
             savedKifus = merged;
-            newItems.forEach(item => selectedKifuIds.add(item.id));
           }
           if (foldersWithItems.length > 0) {
             currentKifuFolderId = foldersWithItems[0].id;
@@ -3732,7 +3549,6 @@
             renderExplorerModal();
           }
         } catch (err) {
-          folderKifStatusEl.textContent = "保存容量上限エラー";
           if (err && err.name === "QuotaExceededError") {
             kifuErrorMsgEl.textContent = "ブラウザの保存容量上限（約5MB）に達したため保存できませんでした。フォルダやファイル数を減らして再度お試しください。";
           } else {
@@ -3743,7 +3559,6 @@
       }
 
       const folderCnt = createdFolders.filter(cf => newItems.some(ni => ni.folderId === cf.id)).length;
-      folderKifStatusEl.textContent = `${folderCnt}フォルダ / ${addedCount}件追加（重複 ${duplicateCount}件 / 失敗 ${errorCount}件）`;
       kifuInfoMsgEl.textContent = `フォルダ構成のまま ${folderCnt}フォルダ・${addedCount}件の棋譜を読み込みました（重複 ${duplicateCount}件、解析不可 ${errorCount}件）。`;
     }
 
@@ -3803,7 +3618,6 @@
           title: finalTitle
         };
         kifuFolders.push(newFolder);
-        selectedKifuFolderIds.add(newFolder.id);
         addedFolders++;
 
         if (!firstImportedFolderId) {
@@ -3827,7 +3641,6 @@
             savedAt: kItem.savedAt || new Date().toLocaleString("ja-JP")
           };
           savedKifus.push(createdItem);
-          selectedKifuIds.add(createdItem.id);
           addedKifus++;
           if (!firstImportedItem) {
             firstImportedItem = createdItem;
@@ -4031,28 +3844,6 @@
       }
     });
 
-    btnMoveKifuUp.addEventListener("click", () => {
-      if (!activeSavedKifuId) return;
-      moveSavedKifuInFolder(currentKifuFolderId, activeSavedKifuId, -1);
-    });
-
-    btnMoveKifuDown.addEventListener("click", () => {
-      if (!activeSavedKifuId) return;
-      moveSavedKifuInFolder(currentKifuFolderId, activeSavedKifuId, 1);
-    });
-
-    btnDeleteCurrentKifu.addEventListener("click", () => {
-      if (!activeSavedKifuId) return;
-      const target = getActiveSavedKifu();
-      if (!target) return;
-      savedKifus = savedKifus.filter(k => k.id !== target.id);
-      selectedKifuIds.delete(target.id);
-      activeSavedKifuId = null;
-      saveSavedKifus(savedKifus);
-      updateKifuTrackerUI();
-      kifuInfoMsgEl.textContent = `「${target.title}」を削除しました。`;
-    });
-
     document.getElementById("btn-kifu-count-plus").addEventListener("click", () => incrementKifuCount(1));
     document.getElementById("btn-kifu-count-minus").addEventListener("click", () => incrementKifuCount(-1));
 
@@ -4064,18 +3855,14 @@
       const targetFolderId = currentKifuFolderId || DEFAULT_KIFU_FOLDER_ID;
       if (files.length === 1) {
         const file = files[0];
-        fileNameLabel.textContent = `読み込み中: ${file.name}`;
         const buffer = await file.arrayBuffer();
         const text = await decodeKifArrayBuffer(buffer);
-        fileNameLabel.textContent = `読み込み完了: ${file.name}`;
         const title = deriveTitleFromFilename(file.name);
         await importKifFilesIntoSelectedFolder([file], targetFolderId);
         const savedMatch = savedKifus.find(k => k.folderId === targetFolderId && k.kifText.trim() === text.trim());
         loadKifData(text, title, savedMatch || null);
       } else {
-        fileNameLabel.textContent = `${files.length}件のファイルを選択中...`;
         await importKifFilesIntoSelectedFolder(files, targetFolderId);
-        fileNameLabel.textContent = `${files.length}件を読み込みました`;
       }
     });
 
