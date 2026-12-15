@@ -410,6 +410,11 @@
       color: #fff;
       border-color: #2c546b;
     }
+    .numbering-toggle-btn.active {
+      background: #2f7d5b;
+      color: #fff;
+      border-color: #235e44;
+    }
 
     /* 自動送り＋並べた回数 横並びバー */
     .auto-play-box {
@@ -1053,8 +1058,16 @@
           </div>
 
           <div class="editor-row">
-            <input type="text" id="prob-title" placeholder="問題名（例：第1問）" />
+            <input type="text" id="prob-title" placeholder="問題名（例：頭金／空欄可）" />
             <input type="text" id="prob-memo" placeholder="復習メモ・手筋など（任意）" />
+          </div>
+          <div class="editor-row">
+            <button type="button" id="btn-toggle-numbering" class="numbering-toggle-btn">接頭辞：なし</button>
+            <span id="numbering-controls" class="hidden" style="display:contents;">
+              <input type="text" id="numbering-format-input" placeholder="形式（例：第{n}問、No.{n}）" />
+              <select id="numbering-preset-select"></select>
+              <button type="button" id="btn-save-numbering-format">形式を登録</button>
+            </span>
           </div>
 
           <div style="font-size:0.84rem; font-weight:bold;">1. 駒を並べる（歩〜飛は再タップで不成→成駒→削除）</div>
@@ -1166,6 +1179,8 @@
     const SAVED_KIFU_KEY = "shogi_saved_kifus_v4";
     const KIFU_FOLDERS_KEY = "shogi_kifu_folders_v1";
     const TSUME_BOOKS_KEY = "shogi_tsume_books_v4";
+    const TSUME_NUMBERING_KEY = "shogi_tsume_numbering_v1";
+    const DEFAULT_NUMBERING_PRESETS = ["第{n}問", "No.{n}"];
     const DEFAULT_KIFU_FOLDER_ID = "kfolder-uncategorized";
 
     const DEFAULT_KIFU_FOLDERS = [
@@ -1634,6 +1649,48 @@
       }));
     }
 
+    function loadNumberingSettings() {
+      try {
+        const raw = localStorage.getItem(TSUME_NUMBERING_KEY);
+        if (!raw) {
+          return {
+            enabled: false,
+            format: "第{n}問",
+            presets: [...DEFAULT_NUMBERING_PRESETS]
+          };
+        }
+        const parsed = JSON.parse(raw);
+        const presets = Array.isArray(parsed.presets) && parsed.presets.filter(Boolean).length > 0
+          ? [...new Set(parsed.presets.map(s => String(s).trim()).filter(Boolean))]
+          : [...DEFAULT_NUMBERING_PRESETS];
+        const format = typeof parsed.format === "string" && parsed.format.trim()
+          ? parsed.format.trim()
+          : presets[0];
+        if (!presets.includes(format)) presets.unshift(format);
+        return {
+          enabled: Boolean(parsed.enabled),
+          format,
+          presets
+        };
+      } catch {
+        return {
+          enabled: false,
+          format: "第{n}問",
+          presets: [...DEFAULT_NUMBERING_PRESETS]
+        };
+      }
+    }
+
+    function saveNumberingSettings(settings) {
+      localStorage.setItem(TSUME_NUMBERING_KEY, JSON.stringify(settings));
+    }
+
+    function formatNumberingPrefix(template, num) {
+      const tpl = (template || "").trim();
+      if (!tpl) return "";
+      return tpl.includes("{n}") ? tpl.replaceAll("{n}", String(num)) : `${tpl}${num}`;
+    }
+
     let mode = "kifu";
     let isBoardFlipped = false;
     let kifuStates = [createInitialHirateState()];
@@ -1651,6 +1708,7 @@
     let modalHasSelectedKifus = false;
 
     let tsumeBooks = loadTsumeBooks();
+    let numberingSettings = loadNumberingSettings();
     let currentBookId = tsumeBooks[0].id;
     let currentProblemId = (tsumeBooks[0].problems[0] && tsumeBooks[0].problems[0].id) || null;
     let tsumeStates = [{ board: createEmptyBoard(), hands: { sente: [], gote: [] }, lastTo: null, moveText: "問題図（開始局面）" }];
@@ -1737,6 +1795,11 @@
     const recordStatusBadge = document.getElementById("record-status-badge");
     const probTitleInput = document.getElementById("prob-title");
     const probMemoInput = document.getElementById("prob-memo");
+    const btnToggleNumbering = document.getElementById("btn-toggle-numbering");
+    const numberingControls = document.getElementById("numbering-controls");
+    const numberingFormatInput = document.getElementById("numbering-format-input");
+    const numberingPresetSelect = document.getElementById("numbering-preset-select");
+    const btnSaveNumberingFormat = document.getElementById("btn-save-numbering-format");
     const piecePaletteEl = document.getElementById("piece-palette");
     const btnAddHandSente = document.getElementById("btn-add-hand-sente");
     const btnAddHandGote = document.getElementById("btn-add-hand-gote");
@@ -1878,6 +1941,29 @@
     function clearHandAddTargetSide() {
       handAddTargetSide = null;
       syncHandAddButtonsUI();
+    }
+
+    function syncNumberingUI() {
+      if (!btnToggleNumbering || !numberingFormatInput || !numberingPresetSelect) return;
+      const isEnabled = Boolean(numberingSettings.enabled);
+      btnToggleNumbering.classList.toggle("active", isEnabled);
+      btnToggleNumbering.textContent = isEnabled
+        ? "接頭辞：あり"
+        : "接頭辞：なし";
+
+      if (numberingControls) {
+        numberingControls.classList.toggle("hidden", !isEnabled);
+      }
+
+      numberingFormatInput.value = numberingSettings.format || "";
+      numberingPresetSelect.innerHTML = "";
+      numberingSettings.presets.forEach((tpl) => {
+        const opt = document.createElement("option");
+        opt.value = tpl;
+        opt.textContent = tpl;
+        if (tpl === numberingSettings.format) opt.selected = true;
+        numberingPresetSelect.appendChild(opt);
+      });
     }
 
     function positionPromotePopup(targetR, targetC, flipped) {
@@ -3067,7 +3153,7 @@
         meta.className = "list-card-meta";
         const t = document.createElement("div");
         t.className = "list-card-title";
-        t.textContent = `${prob.solved ? "✅" : "⬜"} ${idx + 1}. ${prob.title || "無題の問題"}`;
+        t.textContent = prob.title ? `${prob.solved ? "✅" : "⬜"} ${idx + 1}. ${prob.title}` : `${prob.solved ? "✅" : "⬜"} ${idx + 1}.`;
         const sub = document.createElement("div");
         sub.className = "list-card-sub";
         sub.textContent = prob.memo ? `メモ: ${prob.memo}` : `手順: ${(prob.moves || []).length} 手`;
@@ -3122,7 +3208,8 @@
         delBtn.className = "danger";
         delBtn.textContent = "削除";
         delBtn.addEventListener("click", () => {
-          if (!confirm(`問題「${prob.title || "無題の問題"}」を削除しますか？`)) return;
+          const targetLabel = prob.title ? `問題「${prob.title}」` : "この問題";
+          if (!confirm(`${targetLabel}を削除しますか？`)) return;
           book.problems = (book.problems || []).filter(p => p.id !== prob.id);
           if (currentProblemId === prob.id) {
             currentProblemId = (book.problems[0] && book.problems[0].id) || null;
@@ -3179,7 +3266,7 @@
           const opt = document.createElement("option");
           opt.value = p.id;
           const mark = p.solved ? "✅" : "⬜";
-          opt.textContent = `${mark} ${idx + 1}. ${p.title || "無題の問題"}`;
+          opt.textContent = p.title ? `${mark} ${idx + 1}. ${p.title}` : `${mark} ${idx + 1}.`;
           if (p.id === currentProblemId) opt.selected = true;
           problemSelect.appendChild(opt);
         });
@@ -3229,7 +3316,8 @@
       book.problems.splice(targetIdx, 0, moved);
       saveTsumeBooks(tsumeBooks);
       refreshBookAndProblemSelectors();
-      tsumeInfoMsgEl.textContent = `「${moved.title || "無題の問題"}」を ${targetIdx + 1} 番目に移動しました。`;
+      const movedLabel = moved.title ? `「${moved.title}」` : `${targetIdx + 1}番目の問題`;
+      tsumeInfoMsgEl.textContent = `${movedLabel}を ${targetIdx + 1} 番目に移動しました。`;
     }
 
     function selectBook(bookId) {
@@ -3287,7 +3375,7 @@
       if (problemToEdit) {
         editingTargetId = problemToEdit.id;
         editorHeading.textContent = "問題の編集";
-        probTitleInput.value = problemToEdit.title || "";
+        probTitleInput.value = problemToEdit.title ?? "";
         probMemoInput.value = problemToEdit.memo || "";
         draftBoard = cloneBoard(problemToEdit.initialBoard.board);
         draftHands = {
@@ -3299,7 +3387,9 @@
       } else {
         editingTargetId = null;
         editorHeading.textContent = "新規問題の登録";
-        probTitleInput.value = ``;
+        probTitleInput.value = numberingSettings.enabled
+          ? formatNumberingPrefix(numberingSettings.format, nextNum)
+          : "";
         probMemoInput.value = "";
         draftBoard = createEmptyBoard();
         draftHands = { sente: [], gote: [] };
@@ -3308,6 +3398,7 @@
         applyAutoGoteHandIfNeeded();
       }
       syncAutoGoteButtonUI();
+      syncNumberingUI();
       draftRecordStates = [];
       render();
     }
@@ -3318,7 +3409,7 @@
       const book = getCurrentBook();
       if (!book) return;
       const existingProb = editingTargetId ? (book.problems || []).find(p => p.id === editingTargetId) : null;
-      const title = probTitleInput.value.trim() || "無題の問題";
+      const title = probTitleInput.value.trim();
       const problemObj = {
         id: editingTargetId || ("prob-" + Date.now()),
         title,
@@ -3345,11 +3436,12 @@
       currentProblemId = problemObj.id;
       refreshBookAndProblemSelectors();
 
+      const savedLabel = title ? `「${title}」` : "問題（タイトル空欄）";
       if (continueNext) {
         openEditor(null);
-        tsumeInfoMsgEl.textContent = `「${title}」を保存しました。続けて次の問題を登録できます。`;
+        tsumeInfoMsgEl.textContent = `${savedLabel}を保存しました。続けて次の問題を登録できます。`;
       } else {
-        tsumeInfoMsgEl.textContent = `「${book.title}」に「${title}」を保存しました。`;
+        tsumeInfoMsgEl.textContent = `「${book.title}」に${savedLabel}を保存しました。`;
         selectProblem(problemObj.id);
       }
     }
@@ -4013,6 +4105,50 @@
       if (target) openEditor(target);
     });
 
+    btnToggleNumbering.addEventListener("click", () => {
+      const typed = numberingFormatInput.value.trim();
+      if (typed) numberingSettings.format = typed;
+      numberingSettings.enabled = !numberingSettings.enabled;
+      saveNumberingSettings(numberingSettings);
+      syncNumberingUI();
+
+      if (!editingTargetId && isEditing) {
+        const book = getCurrentBook();
+        const nextNum = ((book && book.problems) ? book.problems.length : 0) + 1;
+        probTitleInput.value = numberingSettings.enabled
+          ? formatNumberingPrefix(numberingSettings.format, nextNum)
+          : "";
+      }
+    });
+
+    numberingFormatInput.addEventListener("input", (e) => {
+      numberingSettings.format = e.target.value;
+      saveNumberingSettings(numberingSettings);
+    });
+
+    numberingPresetSelect.addEventListener("change", (e) => {
+      numberingSettings.format = e.target.value;
+      saveNumberingSettings(numberingSettings);
+      syncNumberingUI();
+      if (!editingTargetId && isEditing && numberingSettings.enabled) {
+        const book = getCurrentBook();
+        const nextNum = ((book && book.problems) ? book.problems.length : 0) + 1;
+        probTitleInput.value = formatNumberingPrefix(numberingSettings.format, nextNum);
+      }
+    });
+
+    btnSaveNumberingFormat.addEventListener("click", () => {
+      const candidate = numberingFormatInput.value.trim();
+      if (!candidate) return;
+      numberingSettings.format = candidate;
+      if (!numberingSettings.presets.includes(candidate)) {
+        numberingSettings.presets.push(candidate);
+      }
+      saveNumberingSettings(numberingSettings);
+      syncNumberingUI();
+      tsumeInfoMsgEl.textContent = `連番形式「${candidate}」を登録しました。`;
+    });
+
     document.getElementById("btn-toggle-side").addEventListener("click", (e) => {
       selectedSide = selectedSide === "sente" ? "gote" : "sente";
       e.target.textContent = selectedSide === "sente" ? "向き：先手(☗)" : "向き：後手(☖)";
@@ -4165,6 +4301,7 @@
 
     initPalette();
     syncAutoGoteButtonUI();
+    syncNumberingUI();
     syncAllKifuFolderSelects();
     applyModeLayout();
     const initialSample = savedKifus[0] || null;
