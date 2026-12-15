@@ -415,6 +415,25 @@
       color: #fff;
       border-color: #235e44;
     }
+    .editor-row.numbering-row {
+      flex-wrap: nowrap;
+      gap: 4px;
+    }
+    .editor-row.numbering-row button,
+    .editor-row.numbering-row input[type="text"],
+    .editor-row.numbering-row select {
+      padding: 4px 6px;
+      font-size: 0.76rem;
+      height: 28px;
+      flex: 0 0 auto;
+    }
+    .editor-row.numbering-row input[type="text"] {
+      flex: 1 1 90px;
+      min-width: 72px;
+    }
+    .editor-row.numbering-row select {
+      max-width: 88px;
+    }
 
     /* 自動送り＋並べた回数 横並びバー */
     .auto-play-box {
@@ -1061,12 +1080,12 @@
             <input type="text" id="prob-title" placeholder="問題名（例：頭金／空欄可）" />
             <input type="text" id="prob-memo" placeholder="復習メモ・手筋など（任意）" />
           </div>
-          <div class="editor-row">
+          <div class="editor-row numbering-row">
             <button type="button" id="btn-toggle-numbering" class="numbering-toggle-btn">接頭辞：なし</button>
             <span id="numbering-controls" class="hidden" style="display:contents;">
-              <input type="text" id="numbering-format-input" placeholder="形式（例：第{n}問、No.{n}）" />
+              <input type="text" id="numbering-format-input" placeholder="例：第{n}問" />
               <select id="numbering-preset-select"></select>
-              <button type="button" id="btn-save-numbering-format">形式を登録</button>
+              <button type="button" id="btn-save-numbering-format">登録</button>
             </span>
           </div>
 
