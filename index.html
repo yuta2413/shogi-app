@@ -1712,6 +1712,25 @@
       return tpl.includes("{n}") ? tpl.replaceAll("{n}", String(num)) : tpl;
     }
 
+    function getTargetProblemNumber() {
+      const book = getCurrentBook();
+      const probs = (book && Array.isArray(book.problems)) ? book.problems : [];
+      if (!editingTargetId) {
+        return probs.length + 1;
+      }
+      const foundIdx = probs.findIndex(p => p.id === editingTargetId);
+      return foundIdx >= 0 ? foundIdx + 1 : probs.length + 1;
+    }
+
+    function applyNumberingToTitleInput() {
+      if (!isEditing || !numberingSettings.enabled || !probTitleInput) return;
+      const num = getTargetProblemNumber();
+      const nextPrefix = formatNumberingPrefix(numberingSettings.format, num);
+      if (!nextPrefix) return;
+
+      probTitleInput.value = nextPrefix;
+    }
+
     let mode = "kifu";
     let isBoardFlipped = false;
     let kifuStates = [createInitialHirateState()];
@@ -4232,12 +4251,12 @@
       saveNumberingSettings(numberingSettings);
       syncNumberingUI();
 
-      if (!editingTargetId && isEditing) {
-        const book = getCurrentBook();
-        const nextNum = ((book && book.problems) ? book.problems.length : 0) + 1;
-        probTitleInput.value = numberingSettings.enabled
-          ? formatNumberingPrefix(numberingSettings.format, nextNum)
-          : "";
+      if (isEditing) {
+        if (numberingSettings.enabled) {
+          applyNumberingToTitleInput();
+        } else if (!editingTargetId) {
+          probTitleInput.value = "";
+        }
       }
     });
 
@@ -4250,23 +4269,34 @@
       numberingSettings.format = e.target.value;
       saveNumberingSettings(numberingSettings);
       syncNumberingUI();
-      if (!editingTargetId && isEditing && numberingSettings.enabled) {
-        const book = getCurrentBook();
-        const nextNum = ((book && book.problems) ? book.problems.length : 0) + 1;
-        probTitleInput.value = formatNumberingPrefix(numberingSettings.format, nextNum);
+      if (isEditing && numberingSettings.enabled) {
+        if (typeof applyNumberingToTitleInput === "function") {
+          applyNumberingToTitleInput();
+        } else {
+          const book = getCurrentBook();
+          const probs = (book && Array.isArray(book.problems)) ? book.problems : [];
+          const foundIdx = editingTargetId ? probs.findIndex(p => p.id === editingTargetId) : -1;
+          const num = foundIdx >= 0 ? foundIdx + 1 : probs.length + 1;
+          probTitleInput.value = formatNumberingPrefix(numberingSettings.format, num);
+        }
       }
     });
 
     btnSaveNumberingFormat.addEventListener("click", () => {
       const candidate = numberingFormatInput.value.trim();
       if (!candidate) return;
+      numberingSettings.enabled = true;
       numberingSettings.format = candidate;
       if (!numberingSettings.presets.includes(candidate)) {
         numberingSettings.presets.push(candidate);
       }
       saveNumberingSettings(numberingSettings);
       syncNumberingUI();
-      tsumeInfoMsgEl.textContent = `連番形式「${candidate}」を登録しました。`;
+      if (isEditing) {
+        applyNumberingToTitleInput();
+      }
+      tsumeErrorMsgEl.textContent = "";
+      tsumeInfoMsgEl.textContent = `接頭辞「${candidate}」を登録して反映しました。`;
     });
 
     btnDeleteNumberingFormat.addEventListener("click", () => {
