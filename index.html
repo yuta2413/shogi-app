@@ -3504,12 +3504,18 @@
       document.getElementById("btn-toggle-record").textContent = "● 手順を登録する";
 
       const book = getCurrentBook();
-      const nextNum = ((book && book.problems) ? book.problems.length : 0) + 1;
+      const probs = (book && Array.isArray(book.problems)) ? book.problems : [];
+      const fallbackNum = probs.length + 1;
 
       if (problemToEdit) {
+        const foundIdx = probs.findIndex(p => p.id === problemToEdit.id);
+        const editNum = foundIdx >= 0 ? foundIdx + 1 : fallbackNum;
         editingTargetId = problemToEdit.id;
         editorHeading.textContent = "問題の編集";
-        if (newProbIndexBadge) newProbIndexBadge.classList.add("hidden");
+        if (newProbIndexBadge) {
+          newProbIndexBadge.textContent = `${editNum}.`;
+          newProbIndexBadge.classList.remove("hidden");
+        }
         probTitleInput.value = problemToEdit.title ?? "";
         probMemoInput.value = problemToEdit.memo || "";
         draftBoard = cloneBoard(problemToEdit.initialBoard.board);
@@ -3519,15 +3525,16 @@
         };
         draftMoves = (problemToEdit.moves || []).map(m => ({ ...m }));
         autoFillGoteHand = false;
+        applyAutoGoteHandIfNeeded();
       } else {
         editingTargetId = null;
         editorHeading.textContent = "新規問題の登録";
         if (newProbIndexBadge) {
-          newProbIndexBadge.textContent = `${nextNum}.`;
+          newProbIndexBadge.textContent = `${fallbackNum}.`;
           newProbIndexBadge.classList.remove("hidden");
         }
         probTitleInput.value = numberingSettings.enabled
-          ? formatNumberingPrefix(numberingSettings.format, nextNum)
+          ? formatNumberingPrefix(numberingSettings.format, fallbackNum)
           : "";
         probMemoInput.value = "";
         draftBoard = createEmptyBoard();
@@ -3536,6 +3543,7 @@
         autoFillGoteHand = true;
         applyAutoGoteHandIfNeeded();
       }
+
       syncAutoGoteButtonUI();
       syncNumberingUI();
       draftRecordStates = [];
