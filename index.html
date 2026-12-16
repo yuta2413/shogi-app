@@ -1077,6 +1077,7 @@
           </div>
 
           <div class="editor-row">
+            <span id="new-prob-index-badge" class="hidden" style="font-weight:bold; font-size:0.9rem; white-space:nowrap;">1.</span>
             <input type="text" id="prob-title" placeholder="問題名（例：頭金／空欄可）" />
             <input type="text" id="prob-memo" placeholder="復習メモ・手筋など（任意）" />
           </div>
@@ -1812,6 +1813,7 @@
     const tsumeEditor = document.getElementById("tsume-editor");
     const editorHeading = document.getElementById("editor-heading");
     const recordStatusBadge = document.getElementById("record-status-badge");
+    const newProbIndexBadge = document.getElementById("new-prob-index-badge");
     const probTitleInput = document.getElementById("prob-title");
     const probMemoInput = document.getElementById("prob-memo");
     const btnToggleNumbering = document.getElementById("btn-toggle-numbering");
@@ -3394,6 +3396,7 @@
       if (problemToEdit) {
         editingTargetId = problemToEdit.id;
         editorHeading.textContent = "問題の編集";
+        if (newProbIndexBadge) newProbIndexBadge.classList.add("hidden");
         probTitleInput.value = problemToEdit.title ?? "";
         probMemoInput.value = problemToEdit.memo || "";
         draftBoard = cloneBoard(problemToEdit.initialBoard.board);
@@ -3406,6 +3409,10 @@
       } else {
         editingTargetId = null;
         editorHeading.textContent = "新規問題の登録";
+        if (newProbIndexBadge) {
+          newProbIndexBadge.textContent = `${nextNum}.`;
+          newProbIndexBadge.classList.remove("hidden");
+        }
         probTitleInput.value = numberingSettings.enabled
           ? formatNumberingPrefix(numberingSettings.format, nextNum)
           : "";
