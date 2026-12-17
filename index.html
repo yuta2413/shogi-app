@@ -1487,8 +1487,14 @@
           nextState.board[toR][toC] = { type: finalType, side };
         }
 
+        const displayPos = restStr !== moveStr && moveStr.startsWith("同") ? "同　" : formatKifPos(toR, toC);
+        const displayPiece = KIF_PIECE_NAMES[pieceType] || pieceKanji;
+        const isNotPromote = restStr.includes("不成");
+        const displaySuffix = isDrop ? "打" : (isPromote ? "成" : (isNotPromote ? "不成" : ""));
+        const displayFrom = isDrop ? "" : (fromStr ? `(${fromStr})` : "");
+        const displayMove = `${side === "sente" ? "☗" : "☖"}${displayPos}${displayPiece}${displaySuffix}${displayFrom}`;
         nextState.lastTo = { r: toR, c: toC };
-        nextState.moveText = `${num}手目: ${side === "sente" ? "☗" : "☖"}${moveStr}`;
+        nextState.moveText = `${num}手目: ${displayMove}`;
         history.push(nextState);
         current = nextState;
         moveIndex++;
@@ -1558,7 +1564,13 @@
           nextState.board[toR][toC] = { type: finalType, side };
         }
 
-        const label = mv.label || formatMoveLabel(idx + 1, side, toR, toC, mv.pieceType, mv.from === "hand", mv.promote);
+        const canPromotePiece = mv.from !== "hand" && Boolean(PROMOTE_MAP[mv.pieceType]);
+        const touchesZone = mv.from !== "hand" && (
+          (side === "sente" && (mv.from.r <= 2 || toR <= 2)) ||
+          (side === "gote" && (mv.from.r >= 6 || toR >= 6))
+        );
+        const isNotPromote = Boolean(canPromotePiece && touchesZone && !mv.promote);
+        const label = formatMoveLabel(idx + 1, side, toR, toC, mv.pieceType, mv.from === "hand", mv.promote, current.lastTo, mv.from, isNotPromote);
         nextState.lastTo = { r: toR, c: toC };
         nextState.moveText = `${idx + 1}手目: ${label}`;
         history.push(nextState);
@@ -1568,12 +1580,30 @@
       return history;
     }
 
-    function formatMoveLabel(stepNum, side, r, c, pieceType, isDrop, promote) {
+    const KIF_PIECE_NAMES = {
+      FU: "歩", KY: "香", KE: "桂", GI: "銀", KI: "金", KA: "角", HI: "飛", OU: "玉",
+      TO: "と", NY: "成香", NK: "成桂", NG: "成銀", UM: "馬", RY: "龍"
+    };
+
+    function formatKifPos(r, c) {
+      return `${COL_KANJI[c]}${ROW_KANJI[r]}`;
+    }
+
+    function formatKifFrom(from) {
+      if (!from || from === "hand") return "";
+      const col = 9 - from.c;
+      const row = from.r + 1;
+      return `(${col}${row})`;
+    }
+
+    function formatMoveLabel(stepNum, side, r, c, pieceType, isDrop, promote, lastTo = null, from = null, notPromote = false) {
       const mark = side === "sente" ? "☗" : "☖";
-      const posStr = `${COL_KANJI[c]}${ROW_KANJI[r]}`;
-      const pName = PIECE_NAMES[pieceType] || "";
-      const suffix = isDrop ? "打" : (promote ? "成" : "");
-      return `${mark}${posStr}${pName}${suffix}`;
+      const isSame = Boolean(lastTo && lastTo.r === r && lastTo.c === c);
+      const posStr = isSame ? "同　" : formatKifPos(r, c);
+      const pName = KIF_PIECE_NAMES[pieceType] || PIECE_NAMES[pieceType] || "";
+      const suffix = isDrop ? "打" : (promote ? "成" : (notPromote ? "不成" : ""));
+      const fromStr = isDrop ? "" : formatKifFrom(from);
+      return `${mark}${posStr}${pName}${suffix}${fromStr}`;
     }
 
     async function exportJsonWithPicker(jsonString, suggestedFileName) {
@@ -2351,7 +2381,13 @@
         nextState.board[moveObj.to.r][moveObj.to.c] = { type: finalType, side: moveObj.side };
       }
 
-      const label = formatMoveLabel(stepNum, moveObj.side, moveObj.to.r, moveObj.to.c, moveObj.pieceType, moveObj.from === "hand", moveObj.promote);
+      const canPromotePiece = moveObj.from !== "hand" && Boolean(PROMOTE_MAP[moveObj.pieceType]);
+      const touchesZone = moveObj.from !== "hand" && (
+        (moveObj.side === "sente" && (moveObj.from.r <= 2 || moveObj.to.r <= 2)) ||
+        (moveObj.side === "gote" && (moveObj.from.r >= 6 || moveObj.to.r >= 6))
+      );
+      const isNotPromote = Boolean(canPromotePiece && touchesZone && !moveObj.promote);
+      const label = formatMoveLabel(stepNum, moveObj.side, moveObj.to.r, moveObj.to.c, moveObj.pieceType, moveObj.from === "hand", moveObj.promote, prevState.lastTo, moveObj.from, isNotPromote);
       moveObj.label = label;
       nextState.lastTo = { r: moveObj.to.r, c: moveObj.to.c };
       nextState.moveText = `${prefix}${stepNum}手目: ${label}`;
@@ -2632,7 +2668,13 @@
         nextState.board[moveObj.to.r][moveObj.to.c] = { type: finalType, side: moveObj.side };
       }
 
-      moveObj.label = formatMoveLabel(stepNum, moveObj.side, moveObj.to.r, moveObj.to.c, moveObj.pieceType, moveObj.from === "hand", moveObj.promote);
+      const canPromotePiece = moveObj.from !== "hand" && Boolean(PROMOTE_MAP[moveObj.pieceType]);
+      const touchesZone = moveObj.from !== "hand" && (
+        (moveObj.side === "sente" && (moveObj.from.r <= 2 || moveObj.to.r <= 2)) ||
+        (moveObj.side === "gote" && (moveObj.from.r >= 6 || moveObj.to.r >= 6))
+      );
+      const isNotPromote = Boolean(canPromotePiece && touchesZone && !moveObj.promote);
+      moveObj.label = formatMoveLabel(stepNum, moveObj.side, moveObj.to.r, moveObj.to.c, moveObj.pieceType, moveObj.from === "hand", moveObj.promote, prevState.lastTo, moveObj.from, isNotPromote);
       nextState.lastTo = { r: moveObj.to.r, c: moveObj.to.c };
       nextState.moveText = `${stepNum}手目: ${moveObj.label}`;
 
